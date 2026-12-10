@@ -124,15 +124,41 @@ function addFurn(w, h, d, x, y, z, rgb, layer) {
 }
 
 function addWindow(w, h, d, x, y, z, layer, divisions = 2) {
-  addBox(w, h, d, x, y, z, PAL.frame, layer);
-  addBox(w - 0.08, h - 0.08, d + 0.03, x, y, z, PAL.glass, layer, { alpha: 0.55 });
-  if (divisions >= 2 && w > d) {
-    for (let i = 1; i < divisions; i++) {
-      const offset = -w / 2 + (w / divisions) * i;
-      addBox(0.05, h - 0.08, d + 0.04, x + offset, y, z, PAL.frame, layer);
+  const fT = 0.05; // 창틀 두께 (5cm)
+
+  if (w >= d) {
+    // 전면/후면 가로 창문 (4면 창틀 + 중간 분할 바 + 파란색 반투명 유리)
+    addBox(w, fT, d, x, y - h / 2 + fT / 2, z, PAL.frame, layer); // 하부 창틀
+    addBox(w, fT, d, x, y + h / 2 - fT / 2, z, PAL.frame, layer); // 상부 창틀
+    addBox(fT, h, d, x - w / 2 + fT / 2, y, z, PAL.frame, layer); // 좌측 창틀
+    addBox(fT, h, d, x + w / 2 - fT / 2, y, z, PAL.frame, layer); // 우측 창틀
+
+    if (divisions >= 2) {
+      for (let i = 1; i < divisions; i++) {
+        const offset = -w / 2 + (w / divisions) * i;
+        addBox(0.04, h - fT * 2, d + 0.01, x + offset, y, z, PAL.frame, layer);
+      }
     }
+
+    addBox(w - fT * 2, h - fT * 2, 0.03, x, y, z, PAL.glass, layer, { alpha: 0.45, stroke: false });
+  } else {
+    // 좌/우측면 세로 창문 (w: 벽두께, d: 창문 가로폭)
+    addBox(w, fT, d, x, y - h / 2 + fT / 2, z, PAL.frame, layer);
+    addBox(w, fT, d, x, y + h / 2 - fT / 2, z, PAL.frame, layer);
+    addBox(w, h, fT, x, y, z - d / 2 + fT / 2, PAL.frame, layer);
+    addBox(w, h, fT, x, y, z + d / 2 - fT / 2, PAL.frame, layer);
+
+    if (divisions >= 2) {
+      for (let i = 1; i < divisions; i++) {
+        const offset = -d / 2 + (d / divisions) * i;
+        addBox(w + 0.01, h - fT * 2, 0.04, x, y, z + offset, PAL.frame, layer);
+      }
+    }
+
+    addBox(0.03, h - fT * 2, d - fT * 2, x, y, z, PAL.glass, layer, { alpha: 0.45, stroke: false });
   }
 }
+
 
 // 기존 addFace 호환 (경사로, 지붕 경사면, 러그 등 임의의 3~4각형)
 function addFace(pts, rgb, layer, opts = {}) {
