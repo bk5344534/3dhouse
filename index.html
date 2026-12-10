@@ -54,14 +54,14 @@
     <div class="btn-grid">
       <button id="btn-overview" class="active" onclick="setView('overview')">전체 배치 조감도</button>
       <button id="btn-front" onclick="setView('front')">정면 뷰 (현관·데크)</button>
-      <button id="btn-floor1" onclick="setView('floor1')">주2동 1층 평면</button>
-      <button id="btn-floor2" onclick="setView('floor2')">주2동 2층 평면</button>
+      <button id="btn-floor1" onclick="setView('floor1')">1층 평면</button>
+      <button id="btn-floor2" onclick="setView('floor2')">2층 평면</button>
 
 
     </div>
     <div class="sec-title">구조 레이어 제어</div>
     <label class="chk-row"><span>지붕 표시</span><input type="checkbox" id="chk-roof" onchange="updateVisibility()" /></label>
-    <label class="chk-row"><span>주2동 2층 표시</span><input type="checkbox" id="chk-f2" onchange="updateVisibility()" /></label>
+    <label class="chk-row"><span>2층 표시</span><input type="checkbox" id="chk-f2" onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>외벽 반투명 (내부 투시)</span><input type="checkbox" id="chk-xray" onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>주1동·창고·옹벽 표시</span><input type="checkbox" id="chk-site" checked onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>실명·건물 라벨 표시</span><input type="checkbox" id="chk-labels" checked onchange="updateVisibility()" /></label>
