@@ -293,7 +293,7 @@ function buildHouse() {
   const fZ1 = cz(C.D - tExt / 2, 0);
   const bZ1 = cz(tExt / 2, 0);
 
-// [4-2] 1층 후면 외벽 개구부 (화장실1·다용도실 창문 하단 1.5m, 각 좌측 내벽에서 10cm 이격)
+  // 1층 후면 외벽 개구부 (화장실1·다용도실 창문 하단 1.5m, 각 좌측 내벽에서 10cm 이격)
   addWallWithOpenings('x', 0, C.W, tExt, y1, h1, bZ1, PAL.stucco, 'f1', true, [
     { pos: 2.06,  len: 0.50, y0: y1 + 1.50, h: 0.50 }, // 1층 화장실1 후면 환기창 (좌측벽 1.96 + 0.10, 하단 1.5m)
     { pos: 4.06,  len: 0.50, y0: y1 + 1.50, h: 0.50 }, // 1층 다용도실 후면 창문 (좌측벽 3.96 + 0.10, 하단 1.5m)
@@ -312,6 +312,8 @@ function buildHouse() {
     { pos: 5.75, len: 2.6, y0: y1 + 0.10, h: 2.45 }
   ]);
   addWall(1.5, 0.8, tExt, cx(3.9, 1.5), y1 + h1 - 0.4, fZ1, PAL.stucco, 'f1', true);     // 현관문 상부 외벽
+  addWall(0.10, 2.2, tExt, cx(3.90, 0.10), y1 + 1.1, fZ1, PAL.stucco, 'f1', true);      // 현관 방화문 좌측 마감 외벽
+  addWall(0.45, 2.2, tExt, cx(4.95, 0.45), y1 + 1.1, fZ1, PAL.stucco, 'f1', true);      // 픽스창 제거된 우측 공간 외벽 마감
 
 
   // [4-3] 1층 계단 중앙 칸막이벽 & 보일러실 3단 슬라이딩 중문
@@ -329,13 +331,14 @@ function buildHouse() {
   addInteriorDoor(xUtilWall, 1.05, 0.80, y1, 'f1', { axis: 'z', hingeBottom: true });
   addWall(tInt, h1, 0.15, xUtilWall, y1Mid, cz(1.85, 0.15), PAL.wallInt, 'f1');
 
+// 화장실1 & 다용도실 전면(복도 방향) 벽체 & 화장실 슬라이딩 도어 (폭 1.00m 확장, 좌측 개폐)
   const zBathWall = cz(2.0, 0);
-  addWall(1.15, h1, tInt, cx(1.90, 1.15), y1Mid, zBathWall, PAL.wallInt, 'f1');
-  addWall(0.85, headerH, tInt, cx(3.05, 0.85), y1 + doorH + headerH / 2, zBathWall, PAL.wallInt, 'f1');
-  addInteriorDoor(3.05, zBathWall, 0.85, y1, 'f1', {
+  addWall(1.00, h1, tInt, cx(1.90, 1.00), y1Mid, zBathWall, PAL.wallInt, 'f1');
+  addWall(1.00, headerH, tInt, cx(2.90, 1.00), y1 + doorH + headerH / 2, zBathWall, PAL.wallInt, 'f1');
+  addInteriorDoor(2.90, zBathWall, 1.00, y1, 'f1', {
     type: 'sliding',
-    railX0: 2.15,
-    railW: 1.75,
+    railX0: 1.95,
+    railW: 1.95,
     openOffset: 0.0,
     handleRight: true
   });
@@ -352,16 +355,15 @@ function buildHouse() {
   addWall(tInt, h1, 2.5, cx(5.4, 0), y1Mid, cz(4.0, 2.5), PAL.wallInt, 'f1');
   addWall(1.5, h1 - 2.15, tInt, cx(3.9, 1.5), y1 + 2.15 + (h1 - 2.15) / 2, cz(4.0, 0), PAL.wallInt, 'f1');
 
-// [4-6] 1층 창호 및 외부 출입문
-  addWindow(1.8, 1.2, tExt + 0.05, cx(1.1, 1.8), y1 + 1.5, fZ1, 'f1', 2);          // 1층 침실1 전면창 (개구부 투시)
-  addBox(0.95, 2.15, tExt + 0.04, cx(4.0, 0.95), y1 + 1.075, fZ1, PAL.door, 'f1');   // 현관 외부 방화문
-  addWindow(0.35, 2.15, tExt + 0.05, cx(4.95, 0.35), y1 + 1.075, fZ1, 'f1', 1);      // 현관 옆 픽스창
+// [4-6] 1층 창호 및 외부 출입문 (현관 방화문 높이 2.20m로 상향하여 상부 외벽과 밀착)
+  addWindow(1.8, 1.2, tExt + 0.05, cx(1.1, 1.8), y1 + 1.5, fZ1, 'f1', 2);            // 1층 침실1 전면창 (개구부 투시)
+  addBox(0.95, 2.20, tExt + 0.04, cx(4.0, 0.95), y1 + 1.10, fZ1, PAL.door, 'f1');    // 현관 외부 방화문 (950x2200)
+  addBox(0.04, 0.24, tExt + 0.14, cx(4.09, 0.04), y1 + 1.05, fZ1, [56, 62, 70], 'f1'); // 현관 방화문 좌측 문고리(도어록 바)
   addWindow(2.6, 2.45, tExt + 0.05, cx(5.75, 2.6), y1 + 1.325, fZ1, 'f1', 2);        // 1층 거실 대형창 (개구부 투시)
 
-// [4-6] 1층 후면 창호 (중심 높이 y1 + 1.75 = 하단 1.50m + 창문 절반 0.25m)
-  addWindow(0.5, 0.5, tExt + 0.05, cx(2.06,  0.5), y1 + 1.75, bZ1, 'f1', 2); // 1층 화장실1 후면 환기창 (500x500)
-  addWindow(0.5, 0.5, tExt + 0.05, cx(4.06,  0.5), y1 + 1.75, bZ1, 'f1', 2); // 1층 다용도실 후면 창문 (500x500)
-  addWindow(1.0, 0.5, tExt + 0.05, cx(7.125, 1.0), y1 + 1.50, bZ1, 'f1', 2); // 1층 주방 싱크대 후면창 (1000x500)
+  addWindow(0.5, 0.5, tExt + 0.05, cx(2.06, 0.5), y1 + 1.75, bZ1, 'f1', 2);          // 1층 화장실1 후면 환기창 (500x500)
+  addWindow(0.5, 0.5, tExt + 0.05, cx(4.06, 0.5), y1 + 1.75, bZ1, 'f1', 2);          // 1층 다용도실 후면 창문 (500x500)
+  addWindow(1.0, 0.5, tExt + 0.05, cx(7.125, 1.0), y1 + 1.50, bZ1, 'f1', 2);         // 1층 주방 싱크대 후면창 (1000x500)
 
 
   // --------------------------------------------------------------------------
