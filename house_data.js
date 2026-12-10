@@ -1,6 +1,6 @@
 // ============================================================================
-// [모듈 3] 신축 주2동 상세 구조 & 고디테일 가구 배치
-// (현관중문 양면표시 / 간이싱크대 절반축소 / 보일러실 외부문 삭제 / 복도-보일러실 3단중문 / 후면창 축소 및 계단창 삭제)
+// [모듈 3] 신축 주택 상세 구조 & 고디테일 가구 배치
+// (지붕을 이중 얇은 판 대신 창고 지붕 형태의 솔리드 입체 슬래브 박스로 수정)
 // ============================================================================
 const HOUSE_CONFIG = {
   W: 8.7,
@@ -21,47 +21,65 @@ const HOUSE_CONFIG = {
 function cx(x0, w) { return -HOUSE_CONFIG.W / 2 + x0 + w / 2; }
 function cz(z0, d) { return -HOUSE_CONFIG.D / 2 + z0 + d / 2; }
 
-// 현관 및 복도-보일러실 공용 3단 슬라이딩 중문 생성 헬퍼 (앞면·뒷면 양쪽 시점에서 모두 선명하게 표시)
+// 창고 지붕처럼 두께감이 꽉 찬 솔리드 경사 지붕 슬래브(박스) 생성 헬퍼
+function addSolidRoofSlab(x1, y1, x2, y2, zB, zF, thickness, col, layer) {
+  // 밑면 4점
+  const b0 = [x1, y1, zF];
+  const b1 = [x2, y2, zF];
+  const b2 = [x2, y2, zB];
+  const b3 = [x1, y1, zB];
+
+  // 윗면 4점
+  const t0 = [x1, y1 + thickness, zF];
+  const t1 = [x2, y2 + thickness, zF];
+  const t2 = [x2, y2 + thickness, zB];
+  const t3 = [x1, y1 + thickness, zB];
+
+  // 윗면 & 아랫면
+  addFace([t0, t1, t2, t3], col, layer, { isExt: true });
+  addFace([b3, b2, b1, b0], col, layer, { isExt: true });
+
+  // 앞면(zF) & 뒷면(zB) 두께 마구리
+  addFace([b0, b1, t1, t0], col, layer, { isExt: true });
+  addFace([b2, b3, t3, t2], col, layer, { isExt: true });
+
+  // 좌측 끝단(x1) & 우측 끝단(x2) 처마 두께 마구리
+  addFace([b3, b0, t0, t3], col, layer, { isExt: true });
+  addFace([b1, b2, t2, t1], col, layer, { isExt: true });
+}
+
+// 현관 및 복도-보일러실 공용 3단 슬라이딩 중문 생성 헬퍼
 function addThreePanelSlidingDoor(xCenter, zCenter, width, height, yBase, axis, layer) {
   const fCol = [56, 62, 70];
-  const frameT = 0.14; // 내벽(0.12m)보다 약간 두껍게 설정해 앞면과 뒷면 양쪽에서 모두 돌출·표시됨
+  const frameT = 0.14;
   const barT = 0.045;
   const panels = 3;
 
   if (axis === 'z') {
-    // Z축 방향 개구부 (X = xCenter 고정, 폭 = width는 Z방향)
     const zStart = zCenter - width / 2;
-    // 외곽 테두리 프레임 (상·하·좌·우)
     addBox(frameT, barT, width, xCenter, yBase + barT / 2, zCenter, fCol, layer);
     addBox(frameT, barT, width, xCenter, yBase + height - barT / 2, zCenter, fCol, layer);
     addBox(frameT, height, barT, xCenter, yBase + height / 2, zStart + barT / 2, fCol, layer);
     addBox(frameT, height, barT, xCenter, yBase + height / 2, zStart + width - barT / 2, fCol, layer);
 
-    // 3단 분할 세로 간살 + 양면 유리판
     const step = width / panels;
     for (let i = 1; i < panels; i++) {
       addBox(frameT, height, 0.035, xCenter, yBase + height / 2, zStart + step * i, fCol, layer);
     }
-    // 유리판 (앞/뒤 양면 시인성 확보)
     addBox(0.03, height - barT * 2, width - barT * 2, xCenter, yBase + height / 2, zCenter, PAL.glass, layer, { alpha: 0.52 });
-    // 손잡이 (양면 부착)
     addBox(frameT + 0.03, 0.24, 0.025, xCenter, yBase + 1.02, zStart + 0.09, fCol, layer);
   } else {
-    // X축 방향 개구부 (Z = zCenter 고정, 폭 = width는 X방향)
     const xStart = xCenter - width / 2;
-    // 외곽 테두리 프레임 (상·하·좌·우)
     addBox(width, barT, frameT, xCenter, yBase + barT / 2, zCenter, fCol, layer);
     addBox(width, barT, frameT, xCenter, yBase + height - barT / 2, zCenter, fCol, layer);
     addBox(barT, height, frameT, xStart + barT / 2, yBase + height / 2, zCenter, fCol, layer);
     addBox(barT, height, frameT, xStart + width - barT / 2, yBase + height / 2, zCenter, fCol, layer);
 
-    // 3단 분할 세로 간살 + 양면 유리판
     const step = width / panels;
     for (let i = 1; i < panels; i++) {
       addBox(0.035, height, frameT, xStart + step * i, yBase + height / 2, zCenter, fCol, layer);
     }
     addBox(width - barT * 2, height - barT * 2, 0.03, xCenter, yBase + height / 2, zCenter, PAL.glass, layer, { alpha: 0.52 });
-    // 손잡이 (앞·뒤 양면 부착)
     addBox(0.025, 0.24, frameT + 0.03, xStart + 0.09, yBase + 1.02, zCenter, fCol, layer);
   }
 }
@@ -100,23 +118,71 @@ function addInteriorDoor(x0, z0, width, yBase, layer, opts = {}) {
     addBox(width, doorH - 0.02, 0.04, cx(x0 + slideShift, width), yBase + (doorH - 0.02) / 2, zPos + wallT / 2 + 0.025, doorColor, layer);
     const hOffset = opts.handleRight ? (width - 0.11) : 0.08;
     addBox(0.03, 0.16, 0.05, cx(x0 + slideShift + hOffset, 0.03), yBase + 1.02, zPos + wallT / 2 + 0.025, handleColor, layer);
-  } else if (opts.type === 'glass_sliding') {
-    const fCol = [72, 78, 86];
-    const railW = opts.railW || (width * 1.85);
-    const railX0 = opts.railX0 !== undefined ? opts.railX0 : x0;
-    addBox(railW, 0.05, 0.04, cx(railX0, railW), yBase + doorH + 0.06, zPos, fCol, layer);
-    addBox(width, 0.05, 0.04, cx(x0, width), yBase + 0.025, zPos, fCol, layer);
-    addBox(width, 0.05, 0.04, cx(x0, width), yBase + doorH - 0.025, zPos, fCol, layer);
-    addBox(0.05, doorH, 0.04, cx(x0 + 0.025, 0.05), yBase + doorH / 2, zPos, fCol, layer);
-    addBox(0.05, doorH, 0.04, cx(x0 + width - 0.025, 0.05), yBase + doorH / 2, zPos, fCol, layer);
-    addBox(width - 0.10, doorH - 0.10, 0.02, cx(x0 + 0.05, width - 0.10), yBase + doorH / 2, zPos, PAL.glass, layer, { alpha: 0.48 });
-    addBox(0.025, 0.22, 0.05, cx(x0 + width - 0.09, 0.025), yBase + 1.02, zPos, fCol, layer);
   } else {
     const leafW = width - 0.08;
     addBox(leafW, doorH - 0.04, 0.04, cx(x0 + 0.04, leafW), yBase + (doorH - 0.04) / 2, zPos, doorColor, layer);
     const hX = opts.hingeRight ? (x0 + 0.10) : (x0 + width - 0.13);
     addBox(0.08, 0.03, 0.07, cx(hX, 0.08), yBase + 1.00, zPos, handleColor, layer);
   }
+}
+
+// 2층 계단 옆 개방형 난간(손잡이 + 수직 살대) 생성 헬퍼
+function addRailing(x0, z0, length, axis, yBase, layer) {
+  const railH = 0.95;
+  const railCol = [68, 72, 78];
+  const postStep = 0.28;
+
+  if (axis === 'z') {
+    addBox(0.05, 0.04, length, cx(x0, 0), yBase + railH, cz(z0, length), railCol, layer);
+    addBox(0.04, 0.03, length, cx(x0, 0), yBase + 0.06, cz(z0, length), railCol, layer);
+    const count = Math.max(2, Math.round(length / postStep) + 1);
+    for (let i = 0; i < count; i++) {
+      const pz = z0 + (length * i) / (count - 1);
+      const isEnd = (i === 0 || i === count - 1);
+      addBox(isEnd ? 0.045 : 0.022, railH, isEnd ? 0.045 : 0.022, cx(x0, 0), yBase + railH / 2, cz(pz, 0), railCol, layer);
+    }
+  } else {
+    addBox(length, 0.04, 0.05, cx(x0, length), yBase + railH, cz(z0, 0), railCol, layer);
+    addBox(length, 0.03, 0.04, cx(x0, length), yBase + 0.06, cz(z0, 0), railCol, layer);
+    const count = Math.max(2, Math.round(length / postStep) + 1);
+    for (let i = 0; i < count; i++) {
+      const px = x0 + (length * i) / (count - 1);
+      const isEnd = (i === 0 || i === count - 1);
+      addBox(isEnd ? 0.045 : 0.022, railH, isEnd ? 0.045 : 0.022, cx(px, 0), yBase + railH / 2, cz(z0, 0), railCol, layer);
+    }
+  }
+}
+
+// 45도 대각선 스탠드 에어컨 생성 헬퍼
+function addAngledAC(xCenter, zCenter, yBase, layer) {
+  const w = 0.42, d = 0.34, h = 1.82;
+  const rad = Math.PI / 4;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+
+  function rotPt(lx, lz) {
+    return [xCenter + lx * cos - lz * sin, zCenter + lx * sin + lz * cos];
+  }
+
+  function addRotPrism(localW, localD, y0, y1, col) {
+    const hw = localW / 2, hd = localD / 2;
+    const p0 = rotPt(-hw, -hd);
+    const p1 = rotPt(hw, -hd);
+    const p2 = rotPt(hw, hd);
+    const p3 = rotPt(-hw, hd);
+
+    addFace([[p0[0], y1, p0[1]], [p1[0], y1, p1[1]], [p2[0], y1, p2[1]], [p3[0], y1, p3[1]]], col, layer);
+    addFace([[p3[0], y0, p3[1]], [p2[0], y0, p2[1]], [p1[0], y0, p1[1]], [p0[0], y0, p0[1]]], col, layer);
+    addFace([[p0[0], y0, p0[1]], [p1[0], y0, p1[1]], [p1[0], y1, p1[1]], [p0[0], y1, p0[1]]], col, layer);
+    addFace([[p1[0], y0, p1[1]], [p2[0], y0, p2[1]], [p2[0], y1, p2[1]], [p1[0], y1, p1[1]]], col, layer);
+    addFace([[p2[0], y0, p2[1]], [p3[0], y0, p3[1]], [p3[0], y1, p3[1]], [p2[0], y1, p2[1]]], col, layer);
+    addFace([[p3[0], y0, p3[1]], [p0[0], y0, p0[1]], [p0[0], y1, p0[1]], [p3[0], y1, p3[1]]], col, layer);
+  }
+
+  addRotPrism(w, d, yBase, yBase + h, [248, 250, 253]);
+  const vhw = 0.14, vhd = 0.01;
+  const vp2 = rotPt(vhw, d / 2 + vhd), vp3 = rotPt(-vhw, d / 2 + vhd);
+  const vy0 = yBase + 1.08, vy1 = yBase + 1.66;
+  addFace([[vp2[0], vy0, vp2[1]], [vp3[0], vy0, vp3[1]], [vp3[0], vy1, vp3[1]], [vp2[0], vy1, vp2[1]]], [48, 54, 62], layer);
 }
 
 function buildHouse() {
@@ -156,12 +222,6 @@ function buildHouse() {
     addBox(0.4, sH, 0.2, cx(8.3, 0.4), sH / 2, zFrontWall + 1.4 + 0.1 + i * 0.2, PAL.deck, 'base');
   }
 
-  // 데크 플랜터 화분 포인트
-  [[3.18, zFrontWall + 0.22], [5.40, zFrontWall + 0.22], [8.48, zFrontWall + 1.15]].forEach(([px, pz]) => {
-    addBox(0.32, 0.28, 0.32, cx(px, 0.32), deckH + 0.14, pz, [90, 75, 65], 'base');
-    addBox(0.26, 0.22, 0.26, cx(px, 0.32), deckH + 0.34, pz, [78, 128, 68], 'base');
-  });
-
   // --------------------------------------------------------------------------
   // 2. 1층 구조
   // --------------------------------------------------------------------------
@@ -174,13 +234,13 @@ function buildHouse() {
   // 전체 오크 강마루 베이스
   addBox(C.W - tExt, 0.04, C.D - tExt, 0, y1 + 0.02, 0, PAL.wood, 'f1', { topPattern: 'wood' });
 
-  // 그레이 포세린 타일 구역 (주방 바닥 + 화장실1 + 다용도실 + 보일러실 + 현관)
+  // 그레이 포세린 타일 구역 (주방 바닥 + 화장실1 + 다용도실 + 계단 하부 + 현관)
   addBox(3.14, 0.05, 2.15, cx(5.4, 3.14), y1 + 0.025, cz(0.16, 2.15), PAL.tile, 'f1', { topPattern: 'tile' });
   addBox(3.5, 0.05, 2.0, cx(1.9, 3.5), y1 + 0.025, cz(0, 2.0), PAL.tile, 'f1', { topPattern: 'tile' });
-  addBox(0.9 - tExt, 0.05, 3.5, cx(0, 0.9), y1 + 0.025, cz(0, 3.5), PAL.tile, 'f1', { topPattern: 'tile' });
+  addBox(0.9 - tExt, 0.05, 1.5, cx(0, 0.9), y1 + 0.025, cz(2.0, 1.5), PAL.tile, 'f1', { topPattern: 'tile' });
   addBox(1.5, 0.05, 2.5, cx(3.9, 1.5), y1 + 0.025, cz(4.0, 2.5), PAL.tile, 'f1', { topPattern: 'tile' });
 
-  // 1층 외벽 (좌측 외벽 보일러실 외부문 없이 전체 벽 마감)
+  // 1층 외벽
   addWall(C.W, h1, tExt, 0, y1Mid, cz(0, tExt), PAL.stucco, 'f1', true);
   addWall(tExt, h1, C.D, cx(0, tExt), y1Mid, 0, PAL.stucco, 'f1', true);
   addWall(tExt, h1, C.D, cx(C.W - tExt, tExt), y1Mid, 0, PAL.stucco, 'f1', true);
@@ -188,34 +248,27 @@ function buildHouse() {
   addWall(3.3, h1, tExt, cx(5.4, 3.3), y1Mid, cz(C.D - tExt, tExt), PAL.stucco, 'f1', true);
   addWall(1.5, 0.8, tExt, cx(3.9, 1.5), y1 + h1 - 0.4, cz(C.D - tExt, tExt), PAL.stucco, 'f1', true);
 
-  // [보일러실 칸막이 내벽 (Z = 0.85 ~ 2.00m) + 복도->보일러실 현관중문형 3단 슬라이딩 도어 (Z = 2.00 ~ 3.50m)]
-  addWall(tInt, h1, 1.15, cx(0.90, 0), y1Mid, cz(0.85, 1.15), PAL.wallInt, 'f1');
+  // [계단 중앙 칸막이 벽]
+  addWall(tInt, h1, 1.32, cx(0.90, 0), y1Mid, cz(0.68, 1.32), PAL.wallInt, 'f1');
+
+  // [복도 -> 계단 하부 보일러실 3단 슬라이딩 중문]
   addWall(tInt, h1 - 2.15, 1.50, cx(0.90, 0), y1 + 2.15 + (h1 - 2.15) / 2, cz(2.00, 1.50), PAL.wallInt, 'f1');
   addThreePanelSlidingDoor(cx(0.90, 0), cz(2.00, 1.50), 1.50, 2.15, y1, 'z', 'f1');
 
-  // [계단 지나서 보일러실 입구 슬라이딩 중문] (Z = 0.85m, X = 0.16 ~ 0.90m)
-  const zBoilerDoor = cz(0.85, 0);
-  addWall(0.74, headerH, tInt, cx(0.16, 0.74), y1 + doorH + headerH / 2, zBoilerDoor, PAL.wallInt, 'f1');
-  addInteriorDoor(0.16, zBoilerDoor, 0.74, y1, 'f1', {
-    type: 'glass_sliding',
-    railX0: 0.16,
-    railW: 1.55
-  });
-
-  // [화장실1 좌측 벽체] (X = 1.90m, Z = 0 ~ 2.00m에서 종료 -> Z=2.00m부터 계단 시작, 앞쪽은 복도)
+  // [화장실1 좌측 벽체]
   addWall(tInt, h1, 2.0, cx(1.90, 0), y1Mid, cz(0, 2.0), PAL.wallInt, 'f1');
 
-  // [화장실1 & 다용도실 사이 내벽] (X = 3.90m, Z = 0 ~ 2.00m)
+  // [화장실1 & 다용도실 사이 내벽]
   addWall(tInt, h1, 2.0, cx(3.90, 0), y1Mid, cz(0, 2.0), PAL.wallInt, 'f1');
 
-  // [다용도실 우측(주방쪽) 벽체 및 출입문] (X = 5.40m, 냉장고 앞 Z = 1.05 ~ 1.85m 출입문)
+  // [다용도실 우측(주방쪽) 벽체 및 출입문]
   const xUtilWall = cx(5.40, 0);
   addWall(tInt, h1, 1.05, xUtilWall, y1Mid, cz(0, 1.05), PAL.wallInt, 'f1');
   addWall(tInt, headerH, 0.80, xUtilWall, y1 + doorH + headerH / 2, cz(1.05, 0.80), PAL.wallInt, 'f1');
   addInteriorDoor(xUtilWall, 1.05, 0.80, y1, 'f1', { axis: 'z', hingeBottom: true });
   addWall(tInt, h1, 0.15, xUtilWall, y1Mid, cz(1.85, 0.15), PAL.wallInt, 'f1');
 
-  // [화장실1 & 다용도실 하단 벽체] (Z = 2.0m)
+  // [화장실1 & 다용도실 하단 벽체]
   const zBathWall = cz(2.0, 0);
   addWall(1.15, h1, tInt, cx(1.90, 1.15), y1Mid, zBathWall, PAL.wallInt, 'f1');
   addWall(0.85, headerH, tInt, cx(3.05, 0.85), y1 + doorH + headerH / 2, zBathWall, PAL.wallInt, 'f1');
@@ -228,14 +281,14 @@ function buildHouse() {
   });
   addWall(1.50, h1, tInt, cx(3.90, 1.50), y1Mid, zBathWall, PAL.wallInt, 'f1');
 
-  // [안방(침실1) 상단 벽체] (Z = 3.5m, 우측 복도 쪽 안방 문 개구부)
+  // [안방(침실1) 상단 벽체]
   const zBedWall = cz(3.5, 0);
   addWall(2.95, h1, tInt, cx(0, 2.95), y1Mid, zBedWall, PAL.wallInt, 'f1');
   addWall(0.85, headerH, tInt, cx(2.95, 0.85), y1 + doorH + headerH / 2, zBedWall, PAL.wallInt, 'f1');
   addInteriorDoor(2.95, zBedWall, 0.85, y1, 'f1', { hingeRight: false });
   addWall(0.10, h1, tInt, cx(3.80, 0.10), y1Mid, zBedWall, PAL.wallInt, 'f1');
 
-  // [현관 좌·우·상단 벽체 및 상부 인방벽] (Z = 4.0m 현관 3단 중문 앞·뒤 양면 표시)
+  // [현관 좌·우·상단 벽체 및 상부 인방벽]
   addWall(tInt, h1, 3.0, cx(3.9, 0), y1Mid, cz(3.5, 3.0), PAL.wallInt, 'f1');
   addWall(tInt, h1, 2.5, cx(5.4, 0), y1Mid, cz(4.0, 2.5), PAL.wallInt, 'f1');
   addWall(1.5, h1 - 2.15, tInt, cx(3.9, 1.5), y1 + 2.15 + (h1 - 2.15) / 2, cz(4.0, 0), PAL.wallInt, 'f1');
@@ -243,17 +296,16 @@ function buildHouse() {
   // 1층 창호 및 외부 도어
   const fZ1 = cz(C.D - tExt / 2, 0);
   const bZ1 = cz(tExt / 2, 0);
-  // 전면 창호
   addWindow(1.8, 1.2, tExt + 0.05, cx(1.1, 1.8), y1 + 1.5, fZ1, 'f1', 2);
   addBox(0.95, 2.15, tExt + 0.04, cx(4.0, 0.95), y1 + 1.075, fZ1, PAL.door, 'f1');
   addWindow(0.35, 2.15, tExt + 0.05, cx(4.95, 0.35), y1 + 1.075, fZ1, 'f1', 1);
-  addWindow(1.3, 0.35, tExt + 0.05, cx(4.0, 1.3), y1 + 2.48, fZ1, 'f1', 1);
-  addWindow(2.6, 2.1, tExt + 0.05, cx(5.75, 2.6), y1 + 1.15, fZ1, 'f1', 2);
+  // 1층 거실창: 높이를 2.45m로 확대 (하단 y1+0.10m ~ 상단 y1+2.55m)
+  addWindow(2.6, 2.45, tExt + 0.05, cx(5.75, 2.6), y1 + 1.325, fZ1, 'f1', 2);
 
-  // 후면(뒤쪽) 창호: 계단 뒤쪽 창문 삭제 / 화장실·다용도실·주방 창문 크기 축소
-  addWindow(0.45, 0.45, tExt + 0.05, cx(2.68, 0.45), y1 + 2.15, bZ1, 'f1', 1); // 화장실1 환기창 (축소)
-  addWindow(0.55, 0.60, tExt + 0.05, cx(4.78, 0.55), y1 + 2.05, bZ1, 'f1', 1); // 다용도실 창문 (축소)
-  addWindow(0.95, 0.55, tExt + 0.05, cx(7.15, 0.95), y1 + 1.50, bZ1, 'f1', 2); // 주방 창문 (축소)
+  // 후면(뒤쪽) 창호
+  addWindow(0.45, 0.45, tExt + 0.05, cx(2.68, 0.45), y1 + 2.15, bZ1, 'f1', 1);
+  addWindow(0.55, 0.60, tExt + 0.05, cx(4.78, 0.55), y1 + 2.05, bZ1, 'f1', 1);
+  addWindow(0.95, 0.55, tExt + 0.05, cx(7.15, 0.95), y1 + 1.50, bZ1, 'f1', 2);
 
   // --------------------------------------------------------------------------
   // 3. 2층 구조
@@ -263,31 +315,40 @@ function buildHouse() {
   const y2Mid = y2 + h2 / 2;
   const w2 = C.W_LEFT;
 
-  addBox(w2, 0.16, C.D, cx(0, w2), y2 - 0.08, 0, PAL.wood, 'f2', { topPattern: 'wood' });
-  addBox(3.5 - tExt, 0.04, 2.0, cx(1.9, 3.5), y2 + 0.02, cz(0, 2.0), PAL.tile, 'f2', { topPattern: 'tile' });
+  // 2층 바닥 슬래브 (전체 오크 강마루 통일)
+  addBox(w2 - tExt, 0.16, C.D - 3.50 - tExt / 2, cx(tExt / 2, w2 - tExt), y2 - 0.08, cz(3.50, C.D - 3.50 - tExt / 2), PAL.wood, 'f2', { topPattern: 'wood' });
+  addBox(w2 - 0.90 - tExt / 2, 0.16, 2.50, cx(0.90, w2 - 0.90 - tExt / 2), y2 - 0.08, cz(1.00, 2.50), PAL.wood, 'f2', { topPattern: 'wood' });
+  addBox(w2 - 1.90 - tExt / 2, 0.16, 0.84, cx(1.90, w2 - 1.90 - tExt / 2), y2 - 0.08, cz(0.16, 0.84), PAL.wood, 'f2', { topPattern: 'wood' });
 
+  // 2층 화장실 내부만 타일 마감 (간이주방은 갈색 강마루 유지)
+  addBox(w2 - 3.60 - tExt / 2, 0.04, 2.0 - tExt / 2, cx(3.60, w2 - 3.60 - tExt / 2), y2 + 0.02, cz(tExt / 2, 2.0 - tExt / 2), PAL.tile, 'f2', { topPattern: 'tile' });
+
+  // 2층 외벽
   addWall(w2, h2, tExt, cx(0, w2), y2Mid, cz(0, tExt), PAL.stucco, 'f2', true);
   addWall(w2, h2, tExt, cx(0, w2), y2Mid, cz(C.D - tExt, tExt), PAL.stucco, 'f2', true);
   addWall(tExt, h2, C.D, cx(0, tExt), y2Mid, 0, PAL.stucco, 'f2', true);
   addWall(tExt, h2, C.D, cx(w2 - tExt, tExt), y2Mid, 0, PAL.stucco, 'f2', true);
 
-  addBox(0.08, 1.2, 3.5, cx(1.9, 0), y2 + 0.6, cz(0, 3.5), PAL.frame, 'f2');
-  addBox(1.9, 1.2, 0.08, cx(0, 1.9), y2 + 0.6, cz(3.5, 0), PAL.frame, 'f2');
-  addWall(3.5, h2, tInt, cx(1.9, 3.5), y2Mid, cz(2.0, 0), PAL.wallInt, 'f2');
-  addWall(tInt, h2, 2.0, cx(3.6, 0), y2Mid, cz(0, 2.0), PAL.wallInt, 'f2');
+  // [2층 ㄱ자형 안전 난간]
+  addRailing(0.90, 1.00, 1.00, 'x', y2, 'f2');
+  addRailing(0.90, 1.00, 2.50, 'z', y2, 'f2');
 
+  // [2층 화장실 구획 벽체 및 출입문]
+  addWall(tInt, h2, 2.0, cx(3.6, 0), y2Mid, cz(0, 2.0), PAL.wallInt, 'f2');
+  addWall(0.25, h2, tInt, cx(3.6, 0.25), y2Mid, cz(2.0, 0), PAL.wallInt, 'f2');
+  addWall(0.80, headerH, tInt, cx(3.85, 0.80), y2 + doorH + headerH / 2, cz(2.0, 0), PAL.wallInt, 'f2');
+  addInteriorDoor(3.85, cz(2.0, 0), 0.80, y2, 'f2', { hingeRight: true });
+  addWall(0.60, h2, tInt, cx(4.65, 0.60), y2Mid, cz(2.0, 0), PAL.wallInt, 'f2');
+
+  // 2층 창호
   addWindow(1.8, 1.2, tExt + 0.05, cx(1.1, 1.8), y2 + 1.5, fZ1, 'f2', 2);
   addWindow(1.0, 1.2, tExt + 0.05, cx(3.75, 1.0), y2 + 1.35, fZ1, 'f2', 1);
-  addWindow(1.0, 1.0, tExt + 0.05, cx(2.25, 1.0), y2 + 1.7, bZ1, 'f2', 2);
-  addWindow(0.6, 0.6, tExt + 0.05, cx(4.2, 0.6), y2 + 2.0, bZ1, 'f2', 1);
-  addWindow(tExt + 0.05, 1.2, 1.4, cx(w2 - tExt / 2, 0), y2 + 1.6, cz(3.2, 1.4), 'f2', 1);
-
-  addLabel('2층 거실/방 (5.4×4.5)', cx(0, 5.4), y2 + 1.4, cz(3.5, 3.0), 'f2');
-  addLabel('2층 간이주방', cx(1.9, 1.7), y2 + 1.4, cz(0, 2.0), 'f2');
-  addLabel('2층 화장실', cx(3.6, 1.8), y2 + 1.4, cz(0, 2.0), 'f2');
+  addWindow(1.0, 0.65, tExt + 0.05, cx(2.25, 1.0), y2 + 1.40, bZ1, 'f2', 2);
+  addWindow(0.6, 0.6, tExt + 0.05, cx(4.45, 0.6), y2 + 2.0, bZ1, 'f2', 1);
+  addWindow(tExt + 0.05, 1.15, 0.75, cx(w2 - tExt / 2, 0), y2 + 1.55, cz(2.62, 0.75), 'f2', 1);
 
   // --------------------------------------------------------------------------
-  // 4. 지붕
+  // 4. 지붕 (창고 지붕 형태의 솔리드 입체 슬래브 박스 구조)
   // --------------------------------------------------------------------------
   const yTop2 = y2 + h2;
   const yTop1 = y1 + h1;
@@ -301,25 +362,25 @@ function buildHouse() {
   addFace([[xMid, yTop2, zB], [xL0, yTop2, zB], [xRidge, yRidge, zB]], PAL.stucco, 'roof', { isExt: true });
 
   const rT = 0.25, zB_ov = zB - ov, zF_ov = zF + ov;
-  addFace([[xL0 - ov, yTop2 - 0.05, zF_ov], [xRidge, yRidge, zF_ov], [xRidge, yRidge, zB_ov], [xL0 - ov, yTop2 - 0.05, zB_ov]], PAL.roof, 'roof', { isExt: true });
-  addFace([[xL0 - ov, yTop2 - 0.05 + rT, zF_ov], [xRidge, yRidge + rT, zF_ov], [xRidge, yRidge + rT, zB_ov], [xL0 - ov, yTop2 - 0.05 + rT, zB_ov]], PAL.roof, 'roof', { isExt: true });
-  addFace([[xRidge, yRidge, zF_ov], [xMid + ov, yTop2 - 0.05, zF_ov], [xMid + ov, yTop2 - 0.05, zB_ov], [xRidge, yRidge, zB_ov]], PAL.roof, 'roof', { isExt: true });
-  addFace([[xRidge, yRidge + rT, zF_ov], [xMid + ov, yTop2 - 0.05 + rT, zF_ov], [xMid + ov, yTop2 - 0.05 + rT, zB_ov], [xRidge, yRidge + rT, zB_ov]], PAL.roof, 'roof', { isExt: true });
+  // 2층 좌측·우측 박공 지붕 솔리드 슬래브 박스
+  addSolidRoofSlab(xL0 - ov, yTop2 - 0.05, xRidge, yRidge, zB_ov, zF_ov, rT, PAL.roof, 'roof');
+  addSolidRoofSlab(xRidge, yRidge, xMid + ov, yTop2 - 0.05, zB_ov, zF_ov, rT, PAL.roof, 'roof');
 
+  // 1층 우측 단면 경사 지붕 솔리드 슬래브 박스
   const ySlopeHigh = yTop1 + C.H_R_SLOPE;
   addFace([[xMid, yTop1, zF], [xR1, yTop1, zF], [xMid, ySlopeHigh, zF]], PAL.stucco, 'roof', { isExt: true });
   addFace([[xR1, yTop1, zB], [xMid, yTop1, zB], [xMid, ySlopeHigh, zB]], PAL.stucco, 'roof', { isExt: true });
-  addFace([[xMid, ySlopeHigh, zF_ov], [xR1 + ov, yTop1 - 0.08, zF_ov], [xR1 + ov, yTop1 - 0.08, zB_ov], [xMid, ySlopeHigh, zB_ov]], PAL.roof, 'roof', { isExt: true });
-  addFace([[xMid, ySlopeHigh + rT, zF_ov], [xR1 + ov, yTop1 - 0.08 + rT, zF_ov], [xR1 + ov, yTop1 - 0.08 + rT, zB_ov], [xMid, ySlopeHigh + rT, zB_ov]], PAL.roof, 'roof', { isExt: true });
+  addSolidRoofSlab(xMid, ySlopeHigh, xR1 + ov, yTop1 - 0.08, zB_ov, zF_ov, rT, PAL.roof, 'roof');
 
   // --------------------------------------------------------------------------
-  // 5. 실내 가구 배치
+  // 5. 실내 가구 배치 (1층 + 2층)
   // --------------------------------------------------------------------------
   buildFurniture(y1, y2);
 }
 
 function buildFurniture(y1, y2) {
   const fFloor = y1 + 0.05;
+  const f2Floor = y2 + 0.04;
   const matCab     = [246, 245, 240];
   const matTop     = [232, 228, 220];
   const matFridge  = [225, 226, 222];
@@ -336,36 +397,30 @@ function buildFurniture(y1, y2) {
   // ==========================================================================
   const kX0 = 5.54, kZ0 = 0.16;
 
-  // 1) 냉장고 (1000mm) + 상부 수납장
   addFurn(1.0, 1.85, 0.72, cx(kX0, 1.0), y1 + 0.925, cz(kZ0, 0.72), matFridge, 'f1', fFloor);
   addBox(1.0, 0.55, 0.72, cx(kX0, 1.0), y1 + 2.15, cz(kZ0, 0.72), matCab, 'f1');
 
-  // 2) 밥솥·전자레인지 키큰장 (600mm)
   addFurn(0.6, 2.42, 0.65, cx(kX0 + 1.0, 0.6), y1 + 1.21, cz(kZ0, 0.65), matCab, 'f1', fFloor);
   addBox(0.50, 0.34, 0.55, cx(kX0 + 1.0, 0.6), y1 + 1.55, cz(kZ0 + 0.12, 0.55), [55, 60, 68], 'f1');
   addBox(0.50, 0.34, 0.55, cx(kX0 + 1.0, 0.6), y1 + 1.12, cz(kZ0 + 0.12, 0.55), [85, 90, 98], 'f1');
 
-  // 3) 개수대 하부장 (700mm) & 코너 연결부
   addFurn(1.40, 0.85, 0.65, cx(kX0 + 1.6, 1.40), y1 + 0.425, cz(kZ0, 0.65), matCab, 'f1', fFloor);
   addBox(1.40, 0.04, 0.66, cx(kX0 + 1.6, 1.40), y1 + 0.87, cz(kZ0, 0.66), matTop, 'f1');
   addBox(0.66, 0.02, 0.46, cx(kX0 + 1.62, 0.66), y1 + 0.89, cz(kZ0 + 0.10, 0.46), [165, 172, 180], 'f1');
   addBox(0.04, 0.24, 0.04, cx(kX0 + 1.95, 0.04), y1 + 1.01, cz(kZ0 + 0.06, 0.04), matChrome, 'f1');
   addBox(1.40, 0.62, 0.36, cx(kX0 + 1.6, 1.40), y1 + 2.11, cz(kZ0, 0.36), matCab, 'f1');
 
-  // 4) 우측 가스레인지 하부장(800mm) + 상부장
   const gZ0 = kZ0 + 0.65;
   addFurn(0.65, 0.85, 0.80, cx(kX0 + 2.35, 0.65), y1 + 0.425, cz(gZ0, 0.80), matCab, 'f1', fFloor);
   addBox(0.66, 0.04, 0.80, cx(kX0 + 2.35, 0.65), y1 + 0.87, cz(gZ0, 0.80), matTop, 'f1');
   addBox(0.46, 0.03, 0.58, cx(kX0 + 2.35, 0.65), y1 + 0.90, cz(gZ0 + 0.11, 0.58), [42, 44, 48], 'f1');
   addBox(0.36, 0.62, 1.45, cx(kX0 + 2.64, 0.36), y1 + 2.11, cz(kZ0, 1.45), matCab, 'f1');
 
-  // 5) 아일랜드 조리대 (1500mm × 500mm)
   const islZ0 = gZ0 + 0.80, islX0 = kX0 + 1.50;
   addFurn(1.50, 0.85, 0.50, cx(islX0, 1.50), y1 + 0.425, cz(islZ0, 0.50), matCab, 'f1', fFloor);
   addBox(1.52, 0.04, 0.52, cx(islX0, 1.50), y1 + 0.87, cz(islZ0, 0.52), matTop, 'f1');
   addBox(0.24, 0.38, 0.32, cx(islX0 + 1.18, 0.24), y1 + 1.07, cz(islZ0 + 0.09, 0.32), [245, 248, 252], 'f1');
 
-  // 6) 4인용 식탁 & 의자 (아일랜드 끝선 정렬)
   const tblZ0 = islZ0 + 0.52, tblX0 = islX0;
   addFurn(0.85, 0.05, 1.25, cx(tblX0, 0.85), y1 + 0.72, cz(tblZ0, 1.25), matWood, 'f1', fFloor);
   [[0.05, 0.05], [0.74, 0.05], [0.05, 1.14], [0.74, 1.14]].forEach(([dx, dz]) => {
@@ -397,7 +452,6 @@ function buildFurniture(y1, y2) {
 
   addBox(0.06, 0.78, 1.35, cx(5.49, 0.06), y1 + 1.15, cz(4.48, 1.35), [32, 35, 42], 'f1');
   addBox(0.24, 0.32, 0.95, cx(8.54 - 0.24, 0.24), y1 + 2.35, cz(2.95, 0.95), [250, 252, 255], 'f1');
-  addLabel('거실 (3.3×2.5)', cx(5.4, 3.3), y1 + 1.5, cz(4.0, 2.5), 'f1');
 
   // ==========================================================================
   // [C] 1층 침실1
@@ -418,10 +472,9 @@ function buildFurniture(y1, y2) {
   addBox(0.24, 0.32, 0.95, cx(3.84 - 0.24, 0.24), y1 + 2.35, cz(4.96, 0.95), [250, 252, 255], 'f1');
 
   // ==========================================================================
-  // [D] 현관 신발장 및 3단 중문(앞/뒤 양면 표시), 화장실1, 다용도실(간이싱크대 절반), 계단
+  // [D] 현관, 화장실1, 다용도실, 1층 -> 2층 U자형 계단
   // ==========================================================================
   addFurn(0.35, 2.10, 1.80, cx(5.34 - 0.35, 0.35), y1 + 1.05, cz(4.25, 1.80), matCab, 'f1', fFloor);
-  // 현관 중문 (Z = 4.0m, 앞면과 뒷면 모두 선명하게 보이도록 양면 3단 슬라이딩 중문 배치)
   addThreePanelSlidingDoor(cx(3.96, 1.38), cz(4.0, 0), 1.38, 2.15, y1, 'x', 'f1');
 
   // [화장실1 내부]
@@ -436,34 +489,95 @@ function buildFurniture(y1, y2) {
   addBox(0.20, 0.03, 0.20, shX, y1 + 1.93, cz(0.32, 0.20), matChrome, 'f1');
 
   // [다용도실 내부]
-  // 1) 화장실 쪽 벽(X = 3.96m) 상단 코너에 밀착한 세탁기 + 건조기 수직 워시타워
   const wtX0 = 3.96, wtZ0 = 0.16, wtW = 0.70, wtD = 0.76;
   addFurn(wtW, 0.92, wtD, cx(wtX0, wtW), y1 + 0.46, cz(wtZ0, wtD), [245, 247, 250], 'f1', fFloor);
   addBox(0.46, 0.46, 0.04, cx(wtX0 + 0.12, 0.46), y1 + 0.46, cz(wtZ0 + wtD, 0.04), [52, 58, 66], 'f1');
   addFurn(wtW, 0.88, wtD, cx(wtX0, wtW), y1 + 0.92 + 0.44, cz(wtZ0, wtD), [242, 244, 248], 'f1', fFloor);
   addBox(0.46, 0.46, 0.04, cx(wtX0 + 0.12, 0.46), y1 + 0.92 + 0.44, cz(wtZ0 + wtD, 0.04), [42, 46, 54], 'f1');
 
-  // 2) 화장실 쪽 벽(X = 3.96m) 간이싱크대 (기존 대비 절반 크기로 축소: 420mm × 420mm)
-  const uSinkX0 = 3.96, uSinkZ0 = 1.15, uSinkW = 0.42, uSinkD = 0.42;
+  const uSinkW = 0.42, uSinkD = 0.42;
+  const uSinkX0 = 3.96, uSinkZ0 = 1.94 - uSinkD;
   addFurn(uSinkW, 0.82, uSinkD, cx(uSinkX0, uSinkW), y1 + 0.41, cz(uSinkZ0, uSinkD), matCab, 'f1', fFloor);
-  addBox(uSinkW + 0.02, 0.04, uSinkD, cx(uSinkX0, uSinkW + 0.02), y1 + 0.84, cz(uSinkZ0, uSinkD), matTop, 'f1');
+  addBox(uSinkW + 0.02, 0.04, uSinkD + 0.02, cx(uSinkX0, uSinkW + 0.02), y1 + 0.84, cz(uSinkZ0, uSinkD + 0.02), matTop, 'f1');
   addBox(0.30, 0.02, 0.30, cx(uSinkX0 + 0.06, 0.30), y1 + 0.86, cz(uSinkZ0 + 0.06, 0.30), [165, 172, 180], 'f1');
-  addBox(0.04, 0.22, 0.04, cx(uSinkX0 + 0.05, 0.04), y1 + 0.97, cz(uSinkZ0 + 0.21, 0.04), matChrome, 'f1');
+  addBox(0.04, 0.22, 0.04, cx(uSinkX0 + 0.21, 0.04), y1 + 0.97, cz(uSinkZ0 + uSinkD - 0.05, 0.04), matChrome, 'f1');
 
-  // 2층 올라가는 계단
-  const stairW = 0.88;
-  const stairX = cx(0.96, stairW);
+  // [1층 -> 2층 180도 U자형 연속 계단]
+  const totalSteps = 18;
+  const stepRise = 3.0 / totalSteps;
+
+  const stair1W = 0.88;
+  const stair1X = cx(0.96, stair1W);
   for (let s = 0; s < 6; s++) {
-    const stepH = 0.22 * (s + 1);
-    const stepZ = 1.76 - s * 0.24;
-    addBox(stairW, stepH, 0.24, stairX, y1 + stepH / 2, cz(stepZ, 0.24), matWood, 'f1');
+    const h = stepRise * (s + 1);
+    const zPos = 1.78 - s * 0.22;
+    addBox(stair1W, h, 0.22, stair1X, y1 + h / 2, cz(zPos, 0.22), matWood, 'f1');
   }
-  const landingH = 0.22 * 7;
-  addBox(stairW, landingH, 0.40, stairX, y1 + landingH / 2, cz(0.16, 0.40), matWood, 'f1');
-  addBox(0.74, landingH + 0.22, 0.40, cx(0.16, 0.74), y1 + (landingH + 0.22) / 2, cz(0.16, 0.40), matWood, 'f1');
 
-  addLabel('복도', cx(0.96, 0.94), y1 + 0.5, cz(2.00, 1.50), 'f1');
-  addLabel('현관', cx(3.9, 1.5), y1 + 2.3, cz(4.0, 2.5), 'f1');
-  addLabel('다용도실', cx(3.9, 1.5), y1 + 1.4, cz(0, 2.0), 'f1');
-  addLabel('화장실1', cx(1.9, 2.0), y1 + 1.4, cz(0, 2.0), 'f1');
+  const landingH = stepRise * 7;
+  addBox(1.68, landingH, 0.52, cx(0.16, 1.68), y1 + landingH / 2, cz(0.16, 0.52), matWood, 'f1');
+
+  const stair2W = 0.68;
+  const stair2X = cx(0.16, stair2W);
+  const stair2Count = 10;
+  const stair2Run = (3.50 - 0.68) / stair2Count;
+  for (let s = 0; s < stair2Count; s++) {
+    const stepNum = 8 + s;
+    const h = stepRise * stepNum;
+    const zPos = 0.68 + s * stair2Run;
+    addBox(stair2W, h, stair2Run, stair2X, y1 + h / 2, cz(zPos, stair2Run), matWood, 'f2');
+  }
+
+  // ==========================================================================
+  // [E] 2층 가구 배치
+  // ==========================================================================
+  // 1) 2층 간이주방 하부 싱크대 + 창문 위 상부장
+  const k2X0 = 1.96, k2Z0 = 0.16, k2W = 1.58, k2D = 0.58;
+  addFurn(k2W, 0.84, k2D, cx(k2X0, k2W), y2 + 0.42, cz(k2Z0, k2D), matCab, 'f2', f2Floor);
+  addBox(k2W, 0.04, k2D + 0.02, cx(k2X0, k2W), y2 + 0.86, cz(k2Z0, k2D + 0.02), matTop, 'f2');
+  addBox(0.56, 0.02, 0.40, cx(k2X0 + 0.25, 0.56), y2 + 0.88, cz(k2Z0 + 0.09, 0.40), [165, 172, 180], 'f2');
+  addBox(0.04, 0.24, 0.04, cx(k2X0 + 0.53, 0.04), y2 + 1.00, cz(k2Z0 + 0.05, 0.04), matChrome, 'f2');
+  addBox(0.34, 0.02, 0.38, cx(k2X0 + 1.05, 0.34), y2 + 0.88, cz(k2Z0 + 0.10, 0.38), [42, 44, 48], 'f2');
+
+  const k2UpH = 0.62, k2UpD = 0.36;
+  addBox(k2W, k2UpH, k2UpD, cx(k2X0, k2W), y2 + 1.80 + k2UpH / 2, cz(k2Z0, k2UpD), matCab, 'f2');
+  [k2X0 + k2W / 3, k2X0 + (k2W * 2) / 3].forEach(dx => {
+    addBox(0.02, k2UpH - 0.02, 0.02, cx(dx, 0.02), y2 + 1.80 + k2UpH / 2, cz(k2Z0 + k2UpD, 0.02), [195, 192, 185], 'f2');
+  });
+
+  // 2) 2층 화장실 위생도기
+  addFurn(0.62, 0.42, 0.38, cx(4.85, 0.62), y2 + 0.21, cz(0.24, 0.38), matSan, 'f2', f2Floor);
+  addBox(0.18, 0.76, 0.36, cx(5.29, 0.18), y2 + 0.38, cz(0.25, 0.36), matSan, 'f2');
+  addFurn(0.44, 0.80, 0.52, cx(4.98, 0.44), y2 + 0.40, cz(0.85, 0.52), matSan, 'f2', f2Floor);
+  addBox(0.05, 0.20, 0.05, cx(5.34, 0.05), y2 + 0.90, cz(1.11, 0.05), matChrome, 'f2');
+
+  // 3) 2층 좌측 하단 침대 (폭 1.20m: 2.05m × 1.20m)
+  const b2X0 = 0.18, b2Z0 = 6.32 - 1.20, b2W = 2.05, b2D = 1.20;
+  addFurn(b2W, 0.24, b2D, cx(b2X0, b2W), y2 + 0.12, cz(b2Z0, b2D), [140, 100, 68], 'f2', f2Floor);
+  addBox(1.95, 0.22, 1.11, cx(b2X0 + 0.08, 1.95), y2 + 0.35, cz(b2Z0 + 0.04, 1.11), matBed, 'f2');
+  addBox(0.62, 0.23, 1.13, cx(b2X0 + 1.12, 0.62), y2 + 0.355, cz(b2Z0 + 0.03, 1.13), matThrow, 'f2');
+  addBox(0.12, 0.92, b2D, cx(b2X0, 0.12), y2 + 0.46, cz(b2Z0, b2D), [140, 100, 68], 'f2');
+  addBox(0.36, 0.11, 0.56, cx(b2X0 + 0.18, 0.36), y2 + 0.52, cz(b2Z0 + 0.32, 0.56), [255, 255, 255], 'f2');
+
+  // 4) 2층 중앙 컴팩트 4인용 테이블 & 의자
+  const t2X0 = 2.14, t2Z0 = 3.40, t2W = 0.72, t2D = 1.05;
+  addFurn(t2W, 0.05, t2D, cx(t2X0, t2W), y2 + 0.72, cz(t2Z0, t2D), matWood, 'f2', f2Floor);
+  [[0.05, 0.05], [t2W - 0.11, 0.05], [0.05, t2D - 0.11], [t2W - 0.11, t2D - 0.11]].forEach(([dx, dz]) => {
+    addBox(0.055, 0.70, 0.055, cx(t2X0 + dx, 0.055), y2 + 0.35, cz(t2Z0 + dz, 0.055), [130, 90, 58], 'f2');
+  });
+  [0.14, 0.62].forEach(dz => {
+    addFurn(0.34, 0.44, 0.34, cx(t2X0 - 0.28, 0.34), y2 + 0.22, cz(t2Z0 + dz, 0.34), matWood, 'f2', f2Floor);
+    addFurn(0.34, 0.44, 0.34, cx(t2X0 + t2W - 0.06, 0.34), y2 + 0.22, cz(t2Z0 + dz, 0.34), matWood, 'f2', f2Floor);
+  });
+
+  // 5) 2층 우측 벽면 붙박이장 (폭 70cm = 0.70m, Z = 3.50 ~ 6.34m)
+  const wdrW = 0.70, wdrZ0 = 3.50, wdrD = 6.34 - wdrZ0;
+  const wdrX0 = 5.24 - wdrW;
+  addFurn(wdrW, 2.25, wdrD, cx(wdrX0, wdrW), y2 + 1.125, cz(wdrZ0, wdrD), matCab, 'f2', f2Floor);
+  [wdrZ0 + wdrD / 3, wdrZ0 + (wdrD * 2) / 3].forEach(mz => {
+    addBox(0.02, 2.22, 0.02, cx(wdrX0, 0.02), y2 + 1.125, cz(mz, 0.02), [195, 192, 185], 'f2');
+  });
+
+  // 6) 2층 스탠드 에어컨 (45도 대각선 배치)
+  addAngledAC(cx(4.92, 0), cz(2.28, 0), y2 + 0.04, 'f2');
 }
