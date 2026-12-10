@@ -243,6 +243,8 @@ function buildHouse() {
   const deckH = C.H_BASE - 0.03; // 데크 마감 높이 (0.37m)
   const zFrontWall = C.D / 2;    // 건물 전면 외벽선 (Z = 6.5m 지점)
 
+  // <<--------------- 데크 모양 교체 --------------------->>
+
   // [3-2] 좌측 휠체어/유모차 경사로 (X: 1.0 ~ 3.0m, 전면 돌출 1.0m)
   const rampX0 = -C.W / 2 + 1.0, rampX1 = -C.W / 2 + 3.0;
   const rampZ0 = zFrontWall, rampZ1 = zFrontWall + 1.0;
@@ -251,21 +253,24 @@ function buildHouse() {
   addFace([[rampX1, 0.0, rampZ0], [rampX0, 0.0, rampZ0], [rampX1, deckH, rampZ0]], PAL.deck, 'base');
   addFace([[rampX1, 0.0, rampZ1], [rampX1, 0.0, rampZ0], [rampX1, deckH, rampZ0], [rampX1, deckH, rampZ1]], PAL.deck, 'base');
 
-  // [3-3] 중앙 현관 앞 데크 & 3단 계단 (X: 3.0 ~ 5.2m, 데크깊이 1.4m + 계단 0.6m = 총 2.0m 돌출)
-  const midW = 2.2, midX = cx(3.0, midW), midDeckD = 1.4;
+// [3-3] 중앙 현관 앞 데크 & 2단 계단 (X: 3.0 ~ 5.2m, 이전 폭 2.2m 복원 / 데크 1.0m + 2단 계단 0.4m = 총 1.4m 돌출)
+  const midW = 2.2, midX = cx(3.0, midW), midDeckD = 1.0;
   addBox(midW, deckH, midDeckD, midX, deckH / 2, zFrontWall + midDeckD / 2, PAL.deck, 'base', { topPattern: 'deck' });
-  for (let i = 0; i < 3; i++) {
-    const sH = deckH * ((3 - i) / 3);
+  for (let i = 0; i < 2; i++) {
+    const sH = deckH * ((2 - i) / 3); // 가장 높은 단 제외, 2/3 높이와 1/3 높이 2단 생성
     addBox(midW, sH, 0.2, midX, sH / 2, zFrontWall + midDeckD + 0.1 + i * 0.2, PAL.deck, 'base');
   }
 
-  // [3-4] 우측 거실 앞 메인 데크 & 우측 끝 보조 3단 계단 (X: 5.2 ~ 8.7m, 돌출 2.0m)
-  addBox(3.1, deckH, 2.0, cx(5.2, 3.1), deckH / 2, zFrontWall + 1.0, PAL.deck, 'base', { topPattern: 'deck' });
-  addBox(0.4, deckH, 1.4, cx(8.3, 0.4), deckH / 2, zFrontWall + 0.7, PAL.deck, 'base', { topPattern: 'deck' });
-  for (let i = 0; i < 3; i++) {
-    const sH = deckH * ((3 - i) / 3);
-    addBox(0.4, sH, 0.2, cx(8.3, 0.4), sH / 2, zFrontWall + 1.4 + 0.1 + i * 0.2, PAL.deck, 'base');
+// [3-4] 우측 거실 앞 메인 데크 (X: 5.2 ~ 8.3m, 돌출 1.4m) & 건물 끝선(8.7m)에 맞춘 우측면 2단 계단
+  addBox(3.1, deckH, 1.4, cx(5.2, 3.1), deckH / 2, zFrontWall + 0.7, PAL.deck, 'base', { topPattern: 'deck' });
+  for (let i = 0; i < 2; i++) {
+    const sH = deckH * ((2 - i) / 3); // 2/3 높이와 1/3 높이 2단 계단
+    addBox(0.2, sH, 1.4, cx(8.3 + i * 0.2, 0.2), sH / 2, zFrontWall + 0.7, PAL.deck, 'base');
   }
+
+
+ // <<--------------- 데크 모양 교체 끝 --------------------->>
+
 
 
   // --------------------------------------------------------------------------
