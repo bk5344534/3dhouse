@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>안성시 대덕면 진현리 398-2 (주2동 신축 3D 뷰어)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { overflow: hidden; font-family: 'Malgun Gothic', sans-serif; background: #dce6f2; }
+    #view3d { width: 100vw; height: 100vh; display: block; }
+    #info-box {
+      position: fixed; top: 14px; left: 14px; background: rgba(24, 32, 44, 0.85);
+      color: #fff; padding: 10px 14px; border-radius: 8px; font-size: 12px; line-height: 1.5;
+      pointer-events: none;
+    }
+    #ui-panel {
+      position: fixed; top: 14px; right: 14px; width: 225px;
+      background: rgba(255, 255, 255, 0.94); border-radius: 10px;
+      padding: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); font-size: 12px;
+    }
+    #ui-panel h3 { font-size: 14px; margin-bottom: 4px; color: #1e293b; }
+    #ui-panel p.sub { font-size: 11px; color: #64748b; margin-bottom: 10px; }
+    .sec-title { font-weight: bold; color: #334155; margin: 10px 0 6px; font-size: 11px; }
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .btn-grid button {
+      padding: 6px 4px; border: 1px solid #cbd5e1; background: #f8fafc;
+      border-radius: 5px; cursor: pointer; font-size: 11px; color: #1e293b;
+    }
+    .btn-grid button.active { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: bold; }
+    .chk-row { display: flex; justify-content: space-between; align-items: center; margin: 5px 0; color: #334155; }
+    #guide-bar {
+      position: fixed; bottom: 14px; left: 14px; background: rgba(24, 32, 44, 0.82);
+      color: #e2e8f0; padding: 6px 12px; border-radius: 6px; font-size: 11px; pointer-events: none;
+    }
+    .label-tag {
+      position: fixed; background: rgba(22, 28, 38, 0.8); color: #fff;
+      padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: bold;
+      pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap;
+    }
+  </style>
+  <!-- Three.js & OrbitControls CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+  <div id="info-box">
+    <strong>대덕면 진현리 398-2 (주2동 신축)</strong><br/>
+    정면: 데크·현관 | 후면: 콘크리트 옹벽 | 좌: 주1동 | 우: 창고(3×6m)
+  </div>
+
+  <div id="ui-panel">
+    <h3>3D 배치·설계 뷰어</h3>
+    <p class="sub">WebGL 고정 렌더링 (가구 겹침 방지)</p>
+    <div class="sec-title">시점 프리셋</div>
+    <div class="btn-grid">
+      <button id="btn-overview" class="active" onclick="setView('overview')">전체 배치 조감도</button>
+      <button id="btn-front" onclick="setView('front')">정면 뷰 (현관·데크)</button>
+      <button id="btn-floor1" onclick="setView('floor1')">주2동 1층 평면</button>
+      <button id="btn-floor2" onclick="setView('floor2')">주2동 2층 평면</button>
+      <button id="btn-kitchen" onclick="setView('kitchen')">1층 주방·거실</button>
+      <button id="btn-right" onclick="setView('right')">우측·창고 방향</button>
+    </div>
+    <div class="sec-title">구조 레이어 제어</div>
+    <label class="chk-row"><span>지붕 표시</span><input type="checkbox" id="chk-roof" onchange="updateVisibility()" /></label>
+    <label class="chk-row"><span>주2동 2층 표시</span><input type="checkbox" id="chk-f2" onchange="updateVisibility()" /></label>
+    <label class="chk-row"><span>외벽 반투명 (내부 투시)</span><input type="checkbox" id="chk-xray" onchange="updateVisibility()" /></label>
+    <label class="chk-row"><span>주1동·창고·옹벽 표시</span><input type="checkbox" id="chk-site" checked onchange="updateVisibility()" /></label>
+    <label class="chk-row"><span>실명·건물 라벨 표시</span><input type="checkbox" id="chk-labels" checked onchange="updateVisibility()" /></label>
+  </div>
+
+  <div id="label-container"></div>
+  <div id="guide-bar">좌클릭 드래그: 360도 회전 | 우클릭 드래그: 화면 이동 | 휠 스크롤: 확대/축소</div>
+
+  <script src="engine.js"></script>
+  <script src="site_data.js"></script>
+  <script src="house_data.js"></script>
+  <script>
+    if (typeof buildSite === 'function') buildSite();
+    if (typeof buildHouse === 'function') buildHouse();
+    setView('floor1');
+    animate();
+  </script>
+</body>
+</html>
