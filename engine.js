@@ -1,23 +1,30 @@
 // ============================================================================
 // [모듈 1] Three.js WebGL 기반 3D 고정 렌더링 엔진 (가구 사라짐/깜빡임 100% 해결)
 // ============================================================================
+
+// ----------------------------------------------------------------------------
+// [1-1] 재질 및 색상 팔레트 정의 (RGB 배열)
+// ----------------------------------------------------------------------------
 const PAL = {
-  stucco:    [245, 242, 235],
-  wallInt:   [250, 249, 246],
-  wallCap:   [54, 58, 66],
-  wood:      [204, 152, 98],
-  tile:      [188, 194, 200],
-  deck:      [166, 112, 68],
-  concrete:  [185, 190, 196],
-  roof:      [64, 68, 86],
-  frame:     [46, 50, 62],
-  glass:     [155, 210, 235],
-  door:      [115, 90, 70],
-  ground:    [224, 226, 220],
-  house1:    [205, 210, 216],
-  shed:      [185, 194, 204]
+  stucco:    [245, 242, 235], // 본채 외벽 스타코
+  wallInt:   [250, 249, 246], // 실내 벽체
+  wallCap:   [54, 58, 66],    // 벽체 상단 단면 마감선
+  wood:      [204, 152, 98],  // 원목 가구·마루
+  tile:      [188, 194, 200], // 화장실·현관 타일
+  deck:      [166, 112, 68],  // 외부 합성목 데크
+  concrete:  [185, 190, 196], // 기초·옹벽 콘크리트
+  roof:      [64, 68, 86],    // 본채·창고 지붕재
+  frame:     [46, 50, 62],    // 창호 프레임
+  glass:     [155, 210, 235], // 반투명 유리
+  door:      [115, 90, 70],   // 출입문·방문
+  ground:    [224, 226, 220], // 대지 바닥면
+  house1:    [205, 210, 216], // 좌측 기존 주1동
+  shed:      [185, 194, 204]  // 우측 창고 외벽
 };
 
+// ----------------------------------------------------------------------------
+// [1-2] Three.js 씬(Scene), 카메라(Camera), 렌더러(Renderer) 및 컨트롤 초기화
+// ----------------------------------------------------------------------------
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe6eef6);
 
@@ -37,7 +44,9 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI / 2 - 0.03;
 
-// 자연광 & 그림자 설정
+// ----------------------------------------------------------------------------
+// [1-3] 자연광(반구광) 및 그림자(직사광) 설정
+// ----------------------------------------------------------------------------
 const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8d0c5, 0.72);
 scene.add(hemiLight);
 
@@ -56,18 +65,26 @@ dirLight.shadow.camera.bottom = -d;
 dirLight.shadow.bias = -0.0005;
 scene.add(dirLight);
 
+// ----------------------------------------------------------------------------
+// [1-4] 구조별 레이어 그룹 관리 (본채 1·2층·지붕 + 대지·창고 본체·창고 지붕)
+// ----------------------------------------------------------------------------
 const layerGroups = {
-  site: new THREE.Group(),
-  base: new THREE.Group(),
-  f1:   new THREE.Group(),
-  f2:   new THREE.Group(),
-  roof: new THREE.Group()
+  site:     new THREE.Group(), // 대지·옹벽·좌측 주1동
+  shed:     new THREE.Group(), // 우측 창고 본체·문·창문·선반
+  shedRoof: new THREE.Group(), // 우측 창고 사선 지붕 (창고 평면도 시 숨김)
+  base:     new THREE.Group(), // 본채 기초·데크·경사로
+  f1:       new THREE.Group(), // 본채 1층 구조 및 가구
+  f2:       new THREE.Group(), // 본채 2층 구조 및 가구
+  roof:     new THREE.Group()  // 본채 지붕
 };
 Object.values(layerGroups).forEach(g => scene.add(g));
 
-const extMeshes = [];
-const labels = [];
+const extMeshes = []; // 외벽 반투명(X-ray) 대상 메시 배열
+const labels = [];    // 3D 공간 텍스트 라벨 배열
 
+// ----------------------------------------------------------------------------
+// [1-5] 기본 3D 도형·건축 요소 생성 유틸리티 (박스, 벽체, 가구, 창호, 다각형 면)
+// ----------------------------------------------------------------------------
 function rgbToHex(rgb) {
   return (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
 }
@@ -82,7 +99,7 @@ function makeMat(rgb, opts = {}) {
   });
 }
 
-// 기존 addBox 호환 (지붕/벽체 상단 단면 색상 및 테두리 선 지원)
+// 육면체(박스) 생성 (상단 단면 색상 분리 및 모형 외곽선 지원)
 function addBox(w, h, d, x, y, z, rgb, layer, opts = {}) {
   const group = layerGroups[layer] || layerGroups.f1;
   const geom = new THREE.BoxGeometry(w, h, d);
@@ -115,14 +132,17 @@ function addBox(w, h, d, x, y, z, rgb, layer, opts = {}) {
   return mesh;
 }
 
+// 건축 벽체 생성 (상단 단면에 wallCap 색상 자동 적용)
 function addWall(w, h, d, x, y, z, rgb, layer, isExt = false) {
   return addBox(w, h, d, x, y, z, rgb, layer, { isExt, topRgb: PAL.wallCap });
 }
 
+// 실내 가구 생성
 function addFurn(w, h, d, x, y, z, rgb, layer) {
   return addBox(w, h, d, x, y, z, rgb, layer);
 }
 
+// 창호 프레임 + 분할 바 + 반투명 유리 생성 (전·후면창 및 좌·우측면창 자동 판별)
 function addWindow(w, h, d, x, y, z, layer, divisions = 2) {
   const fT = 0.05; // 창틀 두께 (5cm)
 
@@ -159,8 +179,7 @@ function addWindow(w, h, d, x, y, z, layer, divisions = 2) {
   }
 }
 
-
-// 기존 addFace 호환 (경사로, 지붕 경사면, 러그 등 임의의 3~4각형)
+// 임의의 3~4각형 면 생성 (경사로, 지붕 경사면, 박공 삼각벽, 대지 등)
 function addFace(pts, rgb, layer, opts = {}) {
   const group = layerGroups[layer] || layerGroups.f1;
   const geom = new THREE.BufferGeometry();
@@ -184,6 +203,9 @@ function addFace(pts, rgb, layer, opts = {}) {
   return mesh;
 }
 
+// ----------------------------------------------------------------------------
+// [1-6] 3D 공간 라벨 생성 및 화면 투영 업데이트
+// ----------------------------------------------------------------------------
 function addLabel(text, x, y, z, layer) {
   const el = document.createElement('div');
   el.className = 'label-tag';
@@ -192,15 +214,42 @@ function addLabel(text, x, y, z, layer) {
   labels.push({ el, pos: new THREE.Vector3(x, y, z), layer });
 }
 
+function updateLabels() {
+  const showLabels = document.getElementById('chk-labels').checked;
+  const showF2 = document.getElementById('chk-f2').checked;
+  const showSite = document.getElementById('chk-site').checked;
+
+  labels.forEach(lb => {
+    if (!showLabels || (lb.layer === 'f2' && !showF2) || ((lb.layer === 'site' || lb.layer === 'shed') && !showSite)) {
+      lb.el.style.display = 'none';
+      return;
+    }
+    const v = lb.pos.clone().project(camera);
+    if (v.z > 1) {
+      lb.el.style.display = 'none';
+    } else {
+      lb.el.style.display = 'block';
+      lb.el.style.left = ((v.x + 1) / 2 * window.innerWidth) + 'px';
+      lb.el.style.top = ((-v.y + 1) / 2 * window.innerHeight) + 'px';
+    }
+  });
+}
+
+// ----------------------------------------------------------------------------
+// [1-7] 레이어 가시성 제어(체크박스 연동) 및 카메라 시점 프리셋 전환
+// ----------------------------------------------------------------------------
 function updateVisibility() {
   const showRoof = document.getElementById('chk-roof').checked;
   const showF2 = document.getElementById('chk-f2').checked;
   const isXray = document.getElementById('chk-xray').checked;
   const showSite = document.getElementById('chk-site').checked;
+  const isShedMode = document.getElementById('btn-shed') && document.getElementById('btn-shed').classList.contains('active');
 
   layerGroups.roof.visible = showRoof;
   layerGroups.f2.visible = showF2;
   layerGroups.site.visible = showSite;
+  layerGroups.shed.visible = showSite;
+  layerGroups.shedRoof.visible = showSite && showRoof && !isShedMode;
 
   extMeshes.forEach(m => {
     const mats = Array.isArray(m.material) ? m.material : [m.material];
@@ -209,6 +258,12 @@ function updateVisibility() {
       mat.opacity = isXray ? 0.22 : 1.0;
     });
   });
+}
+
+function setLayerState(roof, f2, xray) {
+  document.getElementById('chk-roof').checked = roof;
+  document.getElementById('chk-f2').checked = f2;
+  document.getElementById('chk-xray').checked = xray;
 }
 
 function setView(mode) {
@@ -232,6 +287,17 @@ function setView(mode) {
     setLayerState(false, true, false);
     camera.position.set(-1.5, 13.5, 8.5);
     controls.target.set(-1.5, 3.5, 0);
+  } else if (mode === 'shed') {
+    // 창고 평면도: 지붕 제거 + 창고 중심 상단 수직 뷰
+    document.getElementById('chk-site').checked = true;
+    setLayerState(false, false, false);
+    const shedX = (typeof HOUSE_CONFIG !== 'undefined' ? HOUSE_CONFIG.W : 8.7) / 2
+                + (typeof SITE_CONFIG !== 'undefined' ? SITE_CONFIG.shedGapRight : 0.5)
+                + (typeof SITE_CONFIG !== 'undefined' ? SITE_CONFIG.shedW : 3.0) / 2;
+    const shedZ = (typeof HOUSE_CONFIG !== 'undefined' ? HOUSE_CONFIG.D : 6.0) / 2
+                - (typeof SITE_CONFIG !== 'undefined' ? SITE_CONFIG.shedD : 6.0) / 2;
+    camera.position.set(shedX, 20, shedZ + 0.01);
+    controls.target.set(shedX, 0.8, shedZ);
   } else if (mode === 'kitchen') {
     setLayerState(false, false, false);
     camera.position.set(4.5, 6.2, 4.8);
@@ -244,33 +310,9 @@ function setView(mode) {
   updateVisibility();
 }
 
-function setLayerState(roof, f2, xray) {
-  document.getElementById('chk-roof').checked = roof;
-  document.getElementById('chk-f2').checked = f2;
-  document.getElementById('chk-xray').checked = xray;
-}
-
-function updateLabels() {
-  const showLabels = document.getElementById('chk-labels').checked;
-  const showF2 = document.getElementById('chk-f2').checked;
-  const showSite = document.getElementById('chk-site').checked;
-
-  labels.forEach(lb => {
-    if (!showLabels || (lb.layer === 'f2' && !showF2) || (lb.layer === 'site' && !showSite)) {
-      lb.el.style.display = 'none';
-      return;
-    }
-    const v = lb.pos.clone().project(camera);
-    if (v.z > 1) {
-      lb.el.style.display = 'none';
-    } else {
-      lb.el.style.display = 'block';
-      lb.el.style.left = ((v.x + 1) / 2 * window.innerWidth) + 'px';
-      lb.el.style.top = ((-v.y + 1) / 2 * window.innerHeight) + 'px';
-    }
-  });
-}
-
+// ----------------------------------------------------------------------------
+// [1-8] 메인 렌더링 루프 및 창 크기 반응형 처리
+// ----------------------------------------------------------------------------
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
