@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <title>신축건물 3D 뷰어)</title>
+  <title>신축건물 3D 뷰어</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { overflow: hidden; font-family: 'Malgun Gothic', sans-serif; background: #dce6f2; }
@@ -26,6 +26,7 @@
       border-radius: 5px; cursor: pointer; font-size: 11px; color: #1e293b;
     }
     .btn-grid button.active { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: bold; }
+    .btn-grid button.full-span { grid-column: 1 / -1; }
     .chk-row { display: flex; justify-content: space-between; align-items: center; margin: 5px 0; color: #334155; }
     #guide-bar {
       position: fixed; bottom: 14px; left: 14px; background: rgba(24, 32, 44, 0.82);
@@ -44,7 +45,7 @@
 <body>
   <div id="info-box">
     <strong>장모님 주택 신축</strong><br/>
-    정면: 데크·현관 | 후면: 콘크리트 옹벽 | 좌: 기존우리집 | 우: 창고(3×6m)
+    정면: 데크·현관 | 좌: 기존우리집 | 우: 창고(3×6m)
   </div>
 
   <div id="ui-panel">
@@ -56,14 +57,13 @@
       <button id="btn-front" onclick="setView('front')">정면 뷰</button>
       <button id="btn-floor1" onclick="setView('floor1')">1층 평면</button>
       <button id="btn-floor2" onclick="setView('floor2')">2층 평면</button>
-
-
+      <button id="btn-shed" class="full-span" onclick="showShedFloorPlan()">창고 평면도 (3×6m)</button>
     </div>
     <div class="sec-title">구조 레이어 제어</div>
     <label class="chk-row"><span>지붕 표시</span><input type="checkbox" id="chk-roof" onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>2층 표시</span><input type="checkbox" id="chk-f2" onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>외벽 반투명 (내부 투시)</span><input type="checkbox" id="chk-xray" onchange="updateVisibility()" /></label>
-    <label class="chk-row"><span>주1동·창고·옹벽 표시</span><input type="checkbox" id="chk-site" checked onchange="updateVisibility()" /></label>
+    <label class="chk-row"><span>주1동·창고 표시</span><input type="checkbox" id="chk-site" checked onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>실명·건물 라벨 표시</span><input type="checkbox" id="chk-labels" checked onchange="updateVisibility()" /></label>
   </div>
 
@@ -76,6 +76,82 @@
   <script>
     if (typeof buildSite === 'function') buildSite();
     if (typeof buildHouse === 'function') buildHouse();
+
+    // 창고('shed', 'shedRoof') 그룹 표시 제어 헬퍼
+    function toggleShedGroups(showShed, showShedRoof) {
+      if (typeof setGroupVisible === 'function') {
+        setGroupVisible('shed', showShed);
+        setGroupVisible('shedRoof', showShedRoof);
+      }
+      if (typeof scene !== 'undefined' && scene.traverse) {
+        scene.traverse(obj => {
+          const grp = obj.userData && (obj.userData.group || obj.userData.layer);
+          if (grp === 'shed') obj.visible = showShed;
+          if (grp === 'shedRoof') obj.visible = showShedRoof;
+        });
+      }
+      if (typeof meshes !== 'undefined' && Array.isArray(meshes)) {
+        meshes.forEach(m => {
+          if (m.group === 'shed') m.visible = showShed;
+          if (m.group === 'shedRoof') m.visible = showShedRoof;
+        });
+      }
+    }
+
+    // 기존 updateVisibility와 창고 레이어 동기화
+    const _origUpdateVisibility = window.updateVisibility;
+    window.updateVisibility = function () {
+      if (typeof _origUpdateVisibility === 'function') _origUpdateVisibility();
+      const siteOn = document.getElementById('chk-site').checked;
+      const roofOn = document.getElementById('chk-roof').checked;
+      const isShedMode = document.getElementById('btn-shed').classList.contains('active');
+      toggleShedGroups(siteOn, siteOn && roofOn && !isShedMode);
+    };
+
+    // 기존 setView와 창고 평면도 버튼 상태 동기화
+    const _origSetView = window.setView;
+    window.setView = function (mode) {
+      document.querySelectorAll('#ui-panel .btn-grid button').forEach(b => b.classList.remove('active'));
+      if (typeof _origSetView === 'function') _origSetView(mode);
+      const btn = document.getElementById('btn-' + mode);
+      if (btn) btn.classList.add('active');
+      updateVisibility();
+    };
+
+    // 창고 평면도 전환 (지붕 제거 + 상단 수직 카메라 포커싱)
+    window.showShedFloorPlan = function () {
+      document.querySelectorAll('#ui-panel .btn-grid button').forEach(b => b.classList.remove('active'));
+      document.getElementById('btn-shed').classList.add('active');
+
+      // 주1동·창고·옹벽 표시 체크박스 자동 활성화 후 지붕만 숨김
+      document.getElementById('chk-site').checked = true;
+      if (typeof _origUpdateVisibility === 'function') _origUpdateVisibility();
+      toggleShedGroups(true, false);
+
+      // 창고 중심 좌표 계산
+      const W = (typeof HOUSE_CONFIG !== 'undefined') ? HOUSE_CONFIG.W : 8.7;
+      const D = (typeof HOUSE_CONFIG !== 'undefined') ? HOUSE_CONFIG.D : 6.0;
+      const gapR = (typeof SITE_CONFIG !== 'undefined') ? SITE_CONFIG.shedGapRight : 0.5;
+      const shW = (typeof SITE_CONFIG !== 'undefined') ? SITE_CONFIG.shedW : 3.0;
+      const shD = (typeof SITE_CONFIG !== 'undefined') ? SITE_CONFIG.shedD : 6.0;
+
+      const shedCenterX = W / 2 + gapR + shW / 2;
+      const shedCenterZ = D / 2 - shD / 2;
+
+      // Three.js camera & OrbitControls 상단 수직 뷰 이동
+      if (typeof camera !== 'undefined' && typeof controls !== 'undefined') {
+        controls.target.set(shedCenterX, 0.8, shedCenterZ);
+        camera.position.set(shedCenterX, 9.5, shedCenterZ + 0.01);
+        controls.update();
+      } else if (typeof cam !== 'undefined') {
+        cam.target = [shedCenterX, 0.8, shedCenterZ];
+        cam.theta = 0;
+        cam.phi = 0.05;
+        cam.radius = 9.5;
+        if (typeof render === 'function') render();
+      }
+    };
+
     setView('floor1');
     animate();
   </script>
