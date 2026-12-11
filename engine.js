@@ -341,18 +341,20 @@ function setView(mode) {
     camera.position.set(0, 11.5, 8.5);
     controls.target.set(0, 0.5, 0.3);
   } else if (mode === 'bed1_closet') {
+
     // 1층 침실1(안방) 3단 붙박이장 & 중앙 빌트인 화장대 정면 눈높이 뷰
     setLayerState(false, false, false);
     camera.near = 0.05;
-    camera.fov = 52;
+    camera.fov = 60;
     camera.updateProjectionMatrix();
     controls.minDistance = 0.3;
 
-    const camX = typeof cx === 'function' ? cx(3.55, 0) : -0.80;
-    const tgtX = typeof cx === 'function' ? cx(0.50, 0) : -3.85;
-    const midZ = typeof cz === 'function' ? cz(4.95, 0) : 1.70;
-    camera.position.set(camX, 1.55, midZ);
-    controls.target.set(tgtX, 1.45, midZ);
+    const camX = typeof cx === 'function' ? cx(3.72, 0) : -0.80;
+    const tgtX = typeof cx === 'function' ? cx(0.35, 0) : -3.85;
+    const midZ = typeof cz === 'function' ? cz(4.78, 0) : 1.70;
+    camera.position.set(camX, 1.65, midZ);
+    controls.target.set(tgtX, 1.40, midZ);
+
   } else if (mode === 'floor2') {
     setLayerState(false, true, false);
     camera.position.set(-1.5, 13.5, 8.5);
