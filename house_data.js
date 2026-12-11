@@ -454,16 +454,22 @@ function buildHouse() {
   addWindow(1.0, 0.5, tExt + 0.05, cx(7.125, 1.0), y1 + 1.40, bZ1, 'f1', 2);
 
 
-// --------------------------------------------------------------------------
-  // [5] 3. 1·2층 사이 천장(벽체 동일 색상) 및 2층 바닥 슬래브 (X: 0.0 ~ 5.40m, Z: 0.0 ~ 6.50m)
+  // --------------------------------------------------------------------------
+  // [5] 3. 1·2층 사이 천장(벽체 동일 색상, ㄱ자 계단 개구부 제외) 및 2층 바닥 슬래브
   // --------------------------------------------------------------------------
   const y2 = y1 + h1 + slab1to2; // 2층 바닥 상단 (y1 + 2.70 + 0.30 = y1 + 3.00m)
   const h2 = C.H_F2;
   const y2Mid = y2 + h2 / 2;
   const w2 = C.W_LEFT;           // 5.40m (외벽 끝 0.0m ~ 현관·다용도실 벽체 끝선 5.40m)
+  const slabY = y2 - slab1to2 / 2;
+  const slabOpts = { topRgb: PAL.wallCap };
 
-  // 1층 천장 ~ 2층 바닥 사이 슬래브 (벽체와 동일 색상 PAL.wallInt, 외벽 끝 0.0m ~ X=5.40m, Z=0.0 ~ 6.50m)
-  addBox(w2, slab1to2, C.D, cx(0, w2), y2 - slab1to2 / 2, cz(0, C.D), PAL.wallInt, 'f2', { topRgb: PAL.wallCap });
+  // 1층 천장 ~ 2층 바닥 사이 슬래브 (ㄱ자 계단 올라오는 공간 개방, 나머지 X:0~5.4m / Z:0~6.5m 덮음)
+  addBox(0.16, slab1to2, C.D, cx(0.00, 0.16), slabY, cz(0.00, C.D), PAL.wallInt, 'f2', slabOpts);               // 좌측 끝 스트립 (X: 0.00~0.16m)
+  addBox(1.68, slab1to2, 0.16, cx(0.16, 1.68), slabY, cz(0.00, 0.16), PAL.wallInt, 'f2', slabOpts);              // 후면 여백 스트립 (X: 0.16~1.84m, Z: 0.00~0.16m)
+  addBox(0.94, slab1to2, C.D - 2.00, cx(0.90, 0.94), slabY, cz(2.00, C.D - 2.00), PAL.wallInt, 'f2', slabOpts); // 계단 우측 전방 (X: 0.90~1.84m, Z: 2.00~6.50m)
+  addBox(0.74, slab1to2, C.D - 3.50, cx(0.16, 0.74), slabY, cz(3.50, C.D - 3.50), PAL.wallInt, 'f2', slabOpts); // 계단 좌측 전방 (X: 0.16~0.90m, Z: 3.50~6.50m)
+  addBox(w2 - 1.84, slab1to2, C.D, cx(1.84, w2 - 1.84), slabY, cz(0.00, C.D), PAL.wallInt, 'f2', slabOpts);       // 우측 구역 슬래브 (X: 1.84~5.40m)
 
   // 2층 실내 바닥 마감재 (오크 강마루 + 욕실 타일)
   addBox(w2 - tExt, 0.04, C.D - 3.50 - tExt / 2, cx(tExt / 2, w2 - tExt), y2 + 0.02, cz(3.50, C.D - 3.50 - tExt / 2), PAL.wood, 'f2', { topPattern: 'wood' });
