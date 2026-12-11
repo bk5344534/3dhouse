@@ -325,3 +325,11 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
+
+
+// 페이지 초기 로드 시 기존 전체 조감도(overview) 상태로 시작
+window.addEventListener('DOMContentLoaded', () => {
+  if (typeof setView === 'function') {
+    setView('overview');
+  }
+});
