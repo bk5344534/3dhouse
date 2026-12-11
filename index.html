@@ -16,6 +16,7 @@
       position: fixed; top: 14px; right: 14px; width: 225px;
       background: rgba(255, 255, 255, 0.94); border-radius: 10px;
       padding: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); font-size: 12px;
+      z-index: 10;
     }
     #ui-panel h3 { font-size: 14px; margin-bottom: 4px; color: #1e293b; }
     #ui-panel p.sub { font-size: 11px; color: #64748b; margin-bottom: 10px; }
@@ -27,7 +28,13 @@
     }
     .btn-grid button.active { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: bold; }
     .btn-grid button.full-span { grid-column: 1 / -1; }
-    .chk-row { display: flex; justify-content: space-between; align-items: center; margin: 5px 0; color: #334155; }
+    .chk-row { display: flex; justify-content: space-between; align-items: center; margin: 5px 0; color: #334155; cursor: pointer; }
+    .radio-row {
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; color: #1e293b;
+    }
+    .radio-row label { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-weight: bold; }
     #guide-bar {
       position: fixed; bottom: 14px; left: 14px; background: rgba(24, 32, 44, 0.82);
       color: #e2e8f0; padding: 6px 12px; border-radius: 6px; font-size: 11px; pointer-events: none;
@@ -50,21 +57,48 @@
 
   <div id="ui-panel">
     <h3>3D 배치·설계 뷰어</h3>
-    <p class="sub">WebGL 고정 렌더링</p>
+    <p class="sub">WebGL 고정 렌더링 </p>
     <div class="sec-title">시점 프리셋</div>
     <div class="btn-grid">
       <button id="btn-overview" class="active" onclick="setView('overview')">전체 배치 조감도</button>
       <button id="btn-front" onclick="setView('front')">정면 뷰</button>
       <button id="btn-floor1" onclick="setView('floor1')">1층 평면</button>
       <button id="btn-floor2" onclick="setView('floor2')">2층 평면</button>
+      <button id="btn-bed1_closet" onclick="setView('bed1_closet')">안방 화장대</button>
+      <button id="btn-xray" onclick="toggleXray()">외벽 투시</button>
       <button id="btn-shed" class="full-span" onclick="showShedFloorPlan()">창고 평면도 (3×6m)</button>
     </div>
+
     <div class="sec-title">구조 레이어 제어</div>
     <label class="chk-row"><span>지붕 표시</span><input type="checkbox" id="chk-roof" onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>2층 표시</span><input type="checkbox" id="chk-f2" onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>외벽 반투명 (내부 투시)</span><input type="checkbox" id="chk-xray" onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>주1동·창고 표시</span><input type="checkbox" id="chk-site" checked onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>실명·건물 라벨 표시</span><input type="checkbox" id="chk-labels" checked onchange="updateVisibility()" /></label>
+
+    <!-- 안방 화장대·붙박이장 1안 / 2안 실시간 비교 라디오 버튼 -->
+    <div class="radio-row">
+      <label>
+        <input type="radio" name="bed1-vanity" value="1" onclick="if(typeof setBed1Vanity==='function') setBed1Vanity(1)" />
+        안방화장대 1
+      </label>
+      <label>
+        <input type="radio" name="bed1-vanity" value="2" checked onclick="if(typeof setBed1Vanity==='function') setBed1Vanity(2)" />
+        안방화장대 2
+      </label>
+    </div>
+
+    <!-- 주방 바닥 1안(타일) / 2안(거실 동일 강마루) 실시간 비교 라디오 버튼 (#ui-panel 내부 배치) -->
+    <div class="radio-row">
+      <label>
+        <input type="radio" name="kitchen-floor" value="1" checked onclick="if(typeof setKitchenFloor==='function') setKitchenFloor(1)" />
+        주방바닦(타일)
+      </label>
+      <label>
+        <input type="radio" name="kitchen-floor" value="2" onclick="if(typeof setKitchenFloor==='function') setKitchenFloor(2)" />
+        주방바닦(마루)
+      </label>
+    </div>
   </div>
 
   <div id="label-container"></div>
@@ -108,10 +142,10 @@
       toggleShedGroups(siteOn, siteOn && roofOn && !isShedMode);
     };
 
-    // 기존 setView와 창고 평면도 버튼 상태 동기화
+    // 기존 setView와 버튼 활성 상태 동기화 (#btn-xray는 토글 상태 유지)
     const _origSetView = window.setView;
     window.setView = function (mode) {
-      document.querySelectorAll('#ui-panel .btn-grid button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#ui-panel .btn-grid button:not(#btn-xray)').forEach(b => b.classList.remove('active'));
       if (typeof _origSetView === 'function') _origSetView(mode);
       const btn = document.getElementById('btn-' + mode);
       if (btn) btn.classList.add('active');
@@ -120,7 +154,7 @@
 
     // 창고 평면도 전환 (지붕 제거 + 상단 수직 카메라 포커싱)
     window.showShedFloorPlan = function () {
-      document.querySelectorAll('#ui-panel .btn-grid button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#ui-panel .btn-grid button:not(#btn-xray)').forEach(b => b.classList.remove('active'));
       document.getElementById('btn-shed').classList.add('active');
 
       // 주1동·창고·옹벽 표시 체크박스 자동 활성화 후 지붕만 숨김
@@ -152,7 +186,8 @@
       }
     };
 
-    setView('floor1');
+    // 초기 화면을 전체 배치 조감도로 시작
+    setView('overview');
     animate();
   </script>
 </body>
