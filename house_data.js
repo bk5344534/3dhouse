@@ -226,6 +226,78 @@ function addWallWithOpenings(axis, wallStart, wallLen, wallT, yBase, wallH, fixe
 }
 
 
+// [2-8] 4도어 양문형 냉장고 상세 렌더링 헬퍼 (상부 2도어 + 하부 2도어 + 디스펜서)
+function addFridge4Door(x, z, yBase = 0.4, layer = 'f1', opts = {}) {
+  const w = opts.w || 0.92;
+  const d = opts.d || 0.72;
+  const h = opts.h || 1.85;
+  const facing = opts.facing || 'front';
+
+  const bodyCol    = [72, 76, 84];
+  const topDoorCol = opts.topRgb || [236, 233, 226];
+  const botDoorCol = opts.botRgb || [198, 202, 208];
+  const trimCol    = [48, 52, 60];
+  const dispCol    = [32, 36, 44];
+
+  const baseH = 0.06;
+  const doorT = 0.045;
+  const gap   = 0.022;
+  const botH  = (h - baseH) * 0.39;
+  const topH  = (h - baseH) - botH - gap;
+
+  const botY  = yBase + baseH + botH / 2;
+  const topY  = yBase + baseH + botH + gap + topH / 2;
+
+  if (facing === 'front' || facing === 'back') {
+    const dir = (facing === 'front') ? 1 : -1;
+    const bodyD = d - doorT;
+    const bodyZ = z - dir * (doorT / 2);
+    const doorZ = z + dir * (bodyD / 2);
+    const halfW = (w - gap * 3) / 2;
+
+    // 1. 냉장고 본체 및 하단 걸레받이
+    addFurn(w, h - baseH, bodyD, x, yBase + baseH + (h - baseH) / 2, bodyZ, bodyCol, layer);
+    addFurn(w - 0.04, baseH, d - 0.03, x, yBase + baseH / 2, z - dir * 0.01, trimCol, layer);
+
+    // 2. 상부 양문형 도어 (좌·우 2도어)
+    addFurn(halfW, topH, doorT, x - halfW / 2 - gap / 2, topY, doorZ, topDoorCol, layer);
+    addFurn(halfW, topH, doorT, x + halfW / 2 + gap / 2, topY, doorZ, topDoorCol, layer);
+
+    // 3. 하부 양문형 도어 (좌·우 2도어)
+    addFurn(halfW, botH, doorT, x - halfW / 2 - gap / 2, botY, doorZ, botDoorCol, layer);
+    addFurn(halfW, botH, doorT, x + halfW / 2 + gap / 2, botY, doorZ, botDoorCol, layer);
+
+    // 4. 중앙 가로·세로 포켓 핸들 홈 & 좌측 도어 디스펜서 패널
+    addFurn(w - 0.02, gap, 0.02, x, yBase + baseH + botH + gap / 2, doorZ - dir * 0.01, trimCol, layer);
+    addFurn(gap, h - baseH - 0.02, 0.02, x, yBase + baseH + (h - baseH) / 2, doorZ - dir * 0.01, trimCol, layer);
+    addFurn(0.16, 0.34, 0.015, x - halfW / 2 - gap / 2, topY - 0.05, doorZ + dir * (doorT / 2 + 0.005), dispCol, layer);
+    addFurn(0.11, 0.04, 0.018, x - halfW / 2 - gap / 2, topY + 0.16, doorZ + dir * (doorT / 2 + 0.006), [110, 190, 235], layer);
+
+  } else {
+    const dir = (facing === 'right') ? 1 : -1;
+    const bodyD = d - doorT;
+    const bodyX = x - dir * (doorT / 2);
+    const doorX = x + dir * (bodyD / 2);
+    const halfW = (w - gap * 3) / 2;
+
+    addFurn(bodyD, h - baseH, w, bodyX, yBase + baseH + (h - baseH) / 2, z, bodyCol, layer);
+    addFurn(d - 0.03, baseH, w - 0.04, x - dir * 0.01, yBase + baseH / 2, z, trimCol, layer);
+
+    addFurn(doorT, topH, halfW, doorX, topY, z - halfW / 2 - gap / 2, topDoorCol, layer);
+    addFurn(doorT, topH, halfW, doorX, topY, z + halfW / 2 + gap / 2, topDoorCol, layer);
+
+    addFurn(doorT, botH, halfW, doorX, botY, z - halfW / 2 - gap / 2, botDoorCol, layer);
+    addFurn(doorT, botH, halfW, doorX, botY, z + halfW / 2 + gap / 2, botDoorCol, layer);
+
+    addFurn(0.02, gap, w - 0.02, doorX - dir * 0.01, yBase + baseH + botH + gap / 2, z, trimCol, layer);
+    addFurn(0.02, h - baseH - 0.02, gap, doorX - dir * 0.01, yBase + baseH + (h - baseH) / 2, z, trimCol, layer);
+    addFurn(0.015, 0.34, 0.16, doorX + dir * (doorT / 2 + 0.005), topY - 0.05, z - halfW / 2 - gap / 2, dispCol, layer);
+    addFurn(0.018, 0.04, 0.11, doorX + dir * (doorT / 2 + 0.006), topY + 0.16, z - halfW / 2 - gap / 2, [110, 190, 235], layer);
+  }
+}
+
+
+
 // ============================================================================
 // [메인 빌더] 주택 골조 및 데크/지붕 생성
 // ============================================================================
@@ -282,9 +354,19 @@ function buildHouse() {
   const doorH = 2.10;           // 실내 방문 표준 높이 (2.1m)
   const headerH = h1 - doorH;   // 문 상부 인방벽 높이 (0.9m)
 
-  // [4-1] 1층 바닥재 (전체 오크 강마루 + 습식/현관 구역 그레이 포세린 타일)
+// [4-1] 1층 바닥재 (전체 오크 강마루 + 습식/현관 구역 그레이 포세린 타일)
   addBox(C.W - tExt, 0.04, C.D - tExt, 0, y1 + 0.02, 0, PAL.wood, 'f1', { topPattern: 'wood' });
-  addBox(3.14, 0.05, 2.15, cx(5.4, 3.14), y1 + 0.025, cz(0.16, 2.15), PAL.tile, 'f1', { topPattern: 'tile' }); // 주방 바닥 타일
+
+  // --------------------------------------------------------------------------
+  // [주방 바닥 마감 비교] 아래 두 줄 중 원하는 한 줄의 주석(//)을 풀고 다른 한 줄을 주석 처리하세요.
+  // --------------------------------------------------------------------------
+  // [방식 A] 기존 그레이 포세린 타일 마감 (주방/거실 구역 분리 느낌)
+   addBox(3.14, 0.05, 1.94, cx(5.4, 3.14), y1 + 0.025, cz(0.16, 1.94), PAL.tile, 'f1', { topPattern: 'tile' });
+
+  // [방식 B] 거실과 동일한 오크 강마루 마감 (주방/거실 일체형 개방감)
+  // addBox(3.14, 0.05, 1.94, cx(5.4, 3.14), y1 + 0.025, cz(0.16, 1.94), PAL.wood, 'f1', { topPattern: 'wood' });
+  // --------------------------------------------------------------------------
+
   addBox(3.5, 0.05, 2.0, cx(1.9, 3.5), y1 + 0.025, cz(0, 2.0), PAL.tile, 'f1', { topPattern: 'tile' });       // 화장실1 + 다용도실 타일
   addBox(0.9 - tExt, 0.05, 1.5, cx(0, 0.9), y1 + 0.025, cz(2.0, 1.5), PAL.tile, 'f1', { topPattern: 'tile' }); // 계단 하부 보일러실 타일
   addBox(1.5, 0.05, 2.5, cx(3.9, 1.5), y1 + 0.025, cz(4.0, 2.5), PAL.tile, 'f1', { topPattern: 'tile' });      // 현관 타일
@@ -476,14 +558,16 @@ function buildFurniture(y1, y2) {
   // ==========================================================================
   const kX0 = 5.54, kZ0 = 0.16;
 
-  // [7-1-1] 빌트인 냉장고장 (폭 1.0m x 깊이 0.72m)
-  addFurn(1.0, 1.85, 0.72, cx(kX0, 1.0), y1 + 0.925, cz(kZ0, 0.72), matFridge, 'f1', fFloor);
-  addBox(1.0, 0.5, 0.65, cx(kX0, 1.0), y1 + 2.15, cz(kZ0, 0.65), matCab, 'f1'); // 냉장고 상부장
+  // [7-1-1] 빌트인 냉장고장 (상부장 상단 높이를 옆 키큰장 y1 + 2.42m와 동일하게 일치)
+  const fridgeX = cx(kX0, 1.0);
+  const fridgeZ = cz(kZ0, 0.72);
+  addFridge4Door(fridgeX, fridgeZ, y1, 'f1', { w: 0.92, d: 0.72, h: 1.85, facing: 'front' });
+  addBox(1.08, 0.52, 0.65, cx(5.46, 1.08), y1 + 2.16, cz(kZ0, 0.65), matCab, 'f1'); // 상단 y1+2.42m 일치
 
   // [7-1-2] 가전 키큰장 (폭 0.6m x 높이 2.42m - 전자레인지/밥솥 수납)
   addFurn(0.6, 2.42, 0.65, cx(kX0 + 1.0, 0.6), y1 + 1.21, cz(kZ0, 0.65), matCab, 'f1', fFloor);
-  addBox(0.50, 0.34, 0.55, cx(kX0 + 1.0, 0.6), y1 + 1.55, cz(kZ0 + 0.12, 0.55), [55, 60, 68], 'f1'); // 전자레인지
-  addBox(0.50, 0.34, 0.55, cx(kX0 + 1.0, 0.6), y1 + 1.12, cz(kZ0 + 0.12, 0.55), [85, 90, 98], 'f1'); // 전기밥솥
+  addBox(0.50, 0.34, 0.55, cx(kX0 + 1.0, 0.6), y1 + 1.3, cz(kZ0 + 0.12, 0.55), [55, 60, 68], 'f1'); // 전자레인지
+  addBox(0.50, 0.4, 0.55, cx(kX0 + 1.0, 0.6), y1 + 0.8, cz(kZ0 + 0.12, 0.55), [85, 90, 98], 'f1'); // 전기밥솥
 
   // [7-1-3] 메인 싱크대 하부장, 개수대, 수전 & 상부장 (폭 1.40m x 깊이 0.65m)
   addFurn(1.40, 0.85, 0.65, cx(kX0 + 1.6, 1.40), y1 + 0.425, cz(kZ0, 0.65), matCab, 'f1', fFloor);
