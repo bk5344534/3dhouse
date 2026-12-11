@@ -79,8 +79,39 @@ const layerGroups = {
 };
 Object.values(layerGroups).forEach(g => scene.add(g));
 
-const extMeshes = []; // 외벽 반투명(X-ray) 대상 메시 배열
-const labels = [];    // 3D 공간 텍스트 라벨 배열
+const extMeshes = [];  // 외벽 반투명(X-ray) 대상 메시 배열
+const wallMeshes = []; // 외벽 + 실내 내벽 통합 투시 대상 메시 배열
+const labels = [];     // 3D 공간 텍스트 라벨 배열
+
+// 1층 안방 화장대 1안(분리형) / 2안(빌트인 3단) 실시간 전환 그룹
+const bed1VanityGroups = {
+  opt1: new THREE.Group(),
+  opt2: new THREE.Group()
+};
+bed1VanityGroups.opt1.visible = false; // 초기값: 2안(빌트인) 표시
+bed1VanityGroups.opt2.visible = true;
+layerGroups.f1.add(bed1VanityGroups.opt1);
+layerGroups.f1.add(bed1VanityGroups.opt2);
+
+function setBed1Vanity(optionNum) {
+  bed1VanityGroups.opt1.visible = (optionNum === 1);
+  bed1VanityGroups.opt2.visible = (optionNum === 2);
+}
+
+// 1층 주방 바닥 1안(그레이 타일) / 2안(거실 동일 오크 강마루) 실시간 전환 그룹
+const kitchenFloorGroups = {
+  opt1: new THREE.Group(), // 그레이 포세린 타일
+  opt2: new THREE.Group()  // 거실 동일 강마루 (전체 마루 노출용 빈 그룹)
+};
+kitchenFloorGroups.opt1.visible = true;  // 초기값: 1안(그레이 타일) 표시
+kitchenFloorGroups.opt2.visible = false;
+layerGroups.f1.add(kitchenFloorGroups.opt1);
+layerGroups.f1.add(kitchenFloorGroups.opt2);
+
+function setKitchenFloor(optionNum) {
+  kitchenFloorGroups.opt1.visible = (optionNum === 1);
+  kitchenFloorGroups.opt2.visible = (optionNum === 2);
+}
 
 // ----------------------------------------------------------------------------
 // [1-5] 기본 3D 도형·건축 요소 생성 유틸리티 (박스, 벽체, 가구, 창호, 다각형 면)
@@ -128,13 +159,14 @@ function addBox(w, h, d, x, y, z, rgb, layer, opts = {}) {
   }
 
   if (opts.isExt) extMeshes.push(mesh);
+  if (opts.isExt || opts.isWall) wallMeshes.push(mesh);
   group.add(mesh);
   return mesh;
 }
 
-// 건축 벽체 생성 (상단 단면에 wallCap 색상 자동 적용)
+// 건축 벽체 생성 (상단 단면에 wallCap 색상 자동 적용 + 투시 대상 등록)
 function addWall(w, h, d, x, y, z, rgb, layer, isExt = false) {
-  return addBox(w, h, d, x, y, z, rgb, layer, { isExt, topRgb: PAL.wallCap });
+  return addBox(w, h, d, x, y, z, rgb, layer, { isExt, isWall: true, topRgb: PAL.wallCap });
 }
 
 // 실내 가구 생성
@@ -199,6 +231,7 @@ function addFace(pts, rgb, layer, opts = {}) {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   if (opts.isExt) extMeshes.push(mesh);
+  if (opts.isExt || opts.isWall) wallMeshes.push(mesh);
   group.add(mesh);
   return mesh;
 }
@@ -236,7 +269,7 @@ function updateLabels() {
 }
 
 // ----------------------------------------------------------------------------
-// [1-7] 레이어 가시성 제어(체크박스 연동) 및 카메라 시점 프리셋 전환
+// [1-7] 레이어 가시성 제어(체크박스·버튼 연동) 및 카메라 시점 프리셋 전환
 // ----------------------------------------------------------------------------
 function updateVisibility() {
   const showRoof = document.getElementById('chk-roof').checked;
@@ -245,19 +278,37 @@ function updateVisibility() {
   const showSite = document.getElementById('chk-site').checked;
   const isShedMode = document.getElementById('btn-shed') && document.getElementById('btn-shed').classList.contains('active');
 
+  // '외벽 투시' 버튼 활성 스타일(#btn-xray)과 체크박스(#chk-xray) 상태 동기화
+  const xrayBtn = document.getElementById('btn-xray');
+  if (xrayBtn) {
+    xrayBtn.classList.toggle('active', isXray);
+  }
+
   layerGroups.roof.visible = showRoof;
   layerGroups.f2.visible = showF2;
   layerGroups.site.visible = showSite;
   layerGroups.shed.visible = showSite;
   layerGroups.shedRoof.visible = showSite && showRoof && !isShedMode;
 
-  extMeshes.forEach(m => {
+  // 외벽 및 실내 칸막이 벽체 전체 반투명 투시 전환
+  wallMeshes.forEach(m => {
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     mats.forEach(mat => {
       mat.transparent = isXray;
-      mat.opacity = isXray ? 0.22 : 1.0;
+      mat.opacity = isXray ? 0.20 : 1.0;
+      mat.depthWrite = !isXray;
+      mat.needsUpdate = true;
     });
   });
+}
+
+// '외벽 투시' 버튼 클릭 토글 함수
+function toggleXray() {
+  const chk = document.getElementById('chk-xray');
+  if (chk) {
+    chk.checked = !chk.checked;
+    updateVisibility();
+  }
 }
 
 function setLayerState(roof, f2, xray) {
@@ -267,9 +318,15 @@ function setLayerState(roof, f2, xray) {
 }
 
 function setView(mode) {
-  document.querySelectorAll('#ui-panel button').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#ui-panel button:not(#btn-xray)').forEach(b => b.classList.remove('active'));
   const btn = document.getElementById('btn-' + mode);
   if (btn) btn.classList.add('active');
+
+  // 기본 카메라 화각·클리핑·줌 거리 복원 (좁은 실내 뷰에서 빠져나올 때 대비)
+  camera.near = 0.1;
+  camera.fov = 42;
+  camera.updateProjectionMatrix();
+  controls.minDistance = 0;
 
   if (mode === 'overview') {
     setLayerState(true, true, false);
@@ -283,6 +340,19 @@ function setView(mode) {
     setLayerState(false, false, false);
     camera.position.set(0, 11.5, 8.5);
     controls.target.set(0, 0.5, 0.3);
+  } else if (mode === 'bed1_closet') {
+    // 1층 침실1(안방) 3단 붙박이장 & 중앙 빌트인 화장대 정면 눈높이 뷰
+    setLayerState(false, false, false);
+    camera.near = 0.05;
+    camera.fov = 52;
+    camera.updateProjectionMatrix();
+    controls.minDistance = 0.3;
+
+    const camX = typeof cx === 'function' ? cx(3.55, 0) : -0.80;
+    const tgtX = typeof cx === 'function' ? cx(0.50, 0) : -3.85;
+    const midZ = typeof cz === 'function' ? cz(4.95, 0) : 1.70;
+    camera.position.set(camX, 1.55, midZ);
+    controls.target.set(tgtX, 1.45, midZ);
   } else if (mode === 'floor2') {
     setLayerState(false, true, false);
     camera.position.set(-1.5, 13.5, 8.5);
@@ -325,7 +395,6 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
-
 
 // 페이지 초기 로드 시 기존 전체 조감도(overview) 상태로 시작
 window.addEventListener('DOMContentLoaded', () => {
