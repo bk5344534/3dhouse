@@ -4,23 +4,47 @@
   <meta charset="UTF-8" />
   <title>신축건물 3D 뷰어</title>
   <style>
+    /* ========================================================================
+       [HTML-1] 전역 스타일 및 패널 접기/펴기 스타일
+       ======================================================================== */
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { overflow: hidden; font-family: 'Malgun Gothic', sans-serif; background: #dce6f2; }
     #view3d { width: 100vw; height: 100vh; display: block; }
+
     #info-box {
       position: fixed; top: 14px; left: 14px; background: rgba(24, 32, 44, 0.85);
       color: #fff; padding: 10px 14px; border-radius: 8px; font-size: 12px; line-height: 1.5;
       pointer-events: none;
     }
+
+    /* 우측 컨트롤 패널 및 접기/펴기(- / +) 버튼 */
     #ui-panel {
-      position: fixed; top: 14px; right: 14px; width: 225px;
-      background: rgba(255, 255, 255, 0.94); border-radius: 10px;
+      position: fixed; top: 14px; right: 14px; width: 245px; max-height: calc(100vh - 28px);
+      overflow-y: auto;
+      background: rgba(255, 255, 255, 0.95); border-radius: 10px;
       padding: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); font-size: 12px;
       z-index: 10;
     }
-    #ui-panel h3 { font-size: 14px; margin-bottom: 4px; color: #1e293b; }
+    .panel-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 4px;
+    }
+    #ui-panel h3 { font-size: 14px; color: #1e293b; }
+    #btn-panel-toggle {
+      width: 24px; height: 24px; border: 1px solid #cbd5e1; background: #f8fafc;
+      color: #1e293b; border-radius: 5px; cursor: pointer; font-size: 14px;
+      font-weight: bold; line-height: 1; display: inline-flex; align-items: center;
+      justify-content: center; flex-shrink: 0;
+    }
+    #btn-panel-toggle:hover { background: #e2e8f0; }
+    #ui-panel.collapsed { padding-bottom: 14px; }
+    #ui-panel.collapsed .panel-header { margin-bottom: 0; }
+    #ui-panel.collapsed > :not(.panel-header) { display: none; }
+
     #ui-panel p.sub { font-size: 11px; color: #64748b; margin-bottom: 10px; }
     .sec-title { font-weight: bold; color: #334155; margin: 10px 0 6px; font-size: 11px; }
+
+    /* 시점 프리셋 버튼 그리드 */
     .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
     .btn-grid button {
       padding: 6px 4px; border: 1px solid #cbd5e1; background: #f8fafc;
@@ -28,6 +52,8 @@
     }
     .btn-grid button.active { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: bold; }
     .btn-grid button.full-span { grid-column: 1 / -1; }
+
+    /* 레이어 체크박스 및 디자인 비교 라디오 */
     .chk-row { display: flex; justify-content: space-between; align-items: center; margin: 5px 0; color: #334155; cursor: pointer; }
     .radio-row {
       margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;
@@ -35,6 +61,36 @@
       font-size: 11px; color: #1e293b;
     }
     .radio-row label { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-weight: bold; }
+
+    /* 거리측정 · 치수 조회 · 크기/위치 수정 패널 스타일 */
+    .tool-box {
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;
+    }
+    .readout-box {
+      margin-top: 6px; padding: 7px 8px; background: #f1f5f9; border: 1px solid #cbd5e1;
+      border-radius: 6px; font-size: 11px; color: #0f172a; line-height: 1.45; word-break: keep-all;
+    }
+    #inspect-edit-controls {
+      margin-top: 8px; padding-top: 8px; border-top: 1px dashed #cbd5e1;
+    }
+    .edit-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 4px;
+    }
+    .edit-cell { display: flex; flex-direction: column; gap: 2px; font-size: 10px; color: #475569; }
+    .edit-cell input {
+      width: 100%; padding: 4px 5px; border: 1px solid #94a3b8; border-radius: 4px;
+      font-size: 11px; color: #0f172a; background: #fff;
+    }
+    .edit-actions { display: flex; gap: 5px; margin-top: 6px; }
+    .edit-actions button {
+      flex: 1; padding: 5px 6px; border: 1px solid #2563eb; background: #2563eb;
+      color: #fff; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: bold;
+    }
+    .edit-actions button.secondary {
+      background: #f8fafc; color: #334155; border-color: #cbd5e1; font-weight: normal;
+    }
+
+    /* 하단 조작 안내 및 3D 공간 라벨 */
     #guide-bar {
       position: fixed; bottom: 14px; left: 14px; background: rgba(24, 32, 44, 0.82);
       color: #e2e8f0; padding: 6px 12px; border-radius: 6px; font-size: 11px; pointer-events: none;
@@ -50,14 +106,25 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
+  <!-- ========================================================================
+       [HTML-2A] 좌측 상단 건물 개요 박스
+       ======================================================================== -->
   <div id="info-box">
     <strong>장모님 주택 신축</strong><br/>
     정면: 데크·현관 | 좌: 기존우리집 | 우: 창고(3×6m)
   </div>
 
+  <!-- ========================================================================
+       [HTML-2B] 우측 3D 배치·설계 뷰어 컨트롤 패널
+       ======================================================================== -->
   <div id="ui-panel">
-    <h3>3D 배치·설계 뷰어</h3>
+    <div class="panel-header">
+      <h3>3D 배치·설계 뷰어</h3>
+      <button id="btn-panel-toggle" type="button" title="패널 접기" onclick="toggleUiPanel()">-</button>
+    </div>
     <p class="sub">WebGL 고정 렌더링 </p>
+
+    <!-- [HTML-2B-1] 시점 프리셋 -->
     <div class="sec-title">시점 프리셋</div>
     <div class="btn-grid">
       <button id="btn-overview" class="active" onclick="setView('overview')">전체 배치 조감도</button>
@@ -69,14 +136,18 @@
       <button id="btn-shed" class="full-span" onclick="showShedFloorPlan()">창고 평면도 (3×6m)</button>
     </div>
 
+<!-- [HTML-2B-2] 구조 레이어 표시 제어 -->
     <div class="sec-title">구조 레이어 제어</div>
+    <div class="btn-grid" style="margin-bottom: 6px;">
+      <button id="btn-site-toggle" class="full-span active" type="button" onclick="if(typeof toggleSiteBuildings==='function') toggleSiteBuildings()">기존건물·창고 표시/숨김</button>
+    </div>
     <label class="chk-row"><span>지붕 표시</span><input type="checkbox" id="chk-roof" onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>2층 표시</span><input type="checkbox" id="chk-f2" onchange="updateVisibility()" /></label>
     <label class="chk-row"><span>외벽 반투명 (내부 투시)</span><input type="checkbox" id="chk-xray" onchange="updateVisibility()" /></label>
-    <label class="chk-row"><span>주1동·창고 표시</span><input type="checkbox" id="chk-site" checked onchange="updateVisibility()" /></label>
+    <label class="chk-row"><span>주1동·창고 표시</span><input type="checkbox" id="chk-site" checked onchange="if(typeof syncSiteToggleButton==='function') syncSiteToggleButton(); updateVisibility()" /></label>
     <label class="chk-row"><span>실명·건물 라벨 표시</span><input type="checkbox" id="chk-labels" checked onchange="updateVisibility()" /></label>
 
-    <!-- 안방 화장대·붙박이장 1안 / 2안 실시간 비교 라디오 버튼 -->
+    <!-- [HTML-2B-3] 안방 화장대·주방 바닥 옵션 비교 라디오 -->
     <div class="radio-row">
       <label>
         <input type="radio" name="bed1-vanity" value="1" onclick="if(typeof setBed1Vanity==='function') setBed1Vanity(1)" />
@@ -88,7 +159,6 @@
       </label>
     </div>
 
-    <!-- 주방 바닥 1안(타일) / 2안(거실 동일 강마루) 실시간 비교 라디오 버튼 (#ui-panel 내부 배치) -->
     <div class="radio-row">
       <label>
         <input type="radio" name="kitchen-floor" value="1" checked onclick="if(typeof setKitchenFloor==='function') setKitchenFloor(1)" />
@@ -99,19 +169,85 @@
         주방바닥(마루)
       </label>
     </div>
+
+    <!-- [HTML-2B-4] 기능 1: 직선 거리 측정 도구 -->
+    <div class="tool-box">
+      <div class="btn-grid">
+        <button id="btn-measure" class="full-span" type="button" onclick="if(typeof toggleMeasureMode==='function') toggleMeasureMode()">거리측정 (2점 클릭)</button>
+      </div>
+      <div id="measure-readout" class="readout-box">거리측정 꺼짐</div>
+    </div>
+
+    <!-- [HTML-2B-5] 기능 2 & 3: 부재 클릭 치수 조회 + 크기(W/D/H) 및 위치(X/Y/Z) 수정 -->
+    <div class="tool-box">
+      <div class="sec-title" style="margin-top:0;">부재 치수 조회 및 크기·위치 수정</div>
+      <div id="inspect-readout" class="readout-box">부재를 클릭하면 가로·세로·높이가 표시됩니다</div>
+
+      <div id="inspect-edit-controls" style="display:none;">
+        <div class="sec-title" style="margin:6px 0 2px;">크기 변경 (m)</div>
+        <div class="edit-grid">
+          <label class="edit-cell">가로 (W)<input id="edit-w" type="number" step="0.05" min="0.01" /></label>
+          <label class="edit-cell">세로 (D)<input id="edit-d" type="number" step="0.05" min="0.01" /></label>
+          <label class="edit-cell">높이 (H)<input id="edit-h" type="number" step="0.05" min="0.01" /></label>
+        </div>
+
+        <div class="sec-title" style="margin:8px 0 2px;">위치 이동 (m)</div>
+        <div class="edit-grid">
+          <label class="edit-cell">X 좌표<input id="edit-x" type="number" step="0.05" /></label>
+          <label class="edit-cell">Y 좌표<input id="edit-y" type="number" step="0.05" /></label>
+          <label class="edit-cell">Z 좌표<input id="edit-z" type="number" step="0.05" /></label>
+        </div>
+
+        <div class="edit-actions">
+          <button id="btn-apply-transform" type="button" onclick="if(typeof applySelectedTransform==='function') applySelectedTransform()">적용</button>
+          <button id="btn-reset-transform" type="button" class="secondary" onclick="if(typeof resetSelectedTransform==='function') resetSelectedTransform()">원래대로</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="label-container"></div>
   <div id="guide-bar">좌클릭 드래그: 360도 회전 | 우클릭 드래그: 화면 이동 | 휠 스크롤: 확대/축소</div>
 
+  <!-- ========================================================================
+       [HTML-3] 모듈 스크립트 로드 및 페이지 초기화 제어
+       ======================================================================== -->
   <script src="engine.js"></script>
   <script src="site_data.js"></script>
   <script src="house_data.js"></script>
   <script>
+    // [HTML-3-1] 대지 및 본채 3D 모델 빌드
     if (typeof buildSite === 'function') buildSite();
     if (typeof buildHouse === 'function') buildHouse();
 
-    // 창고('shed', 'shedRoof') 그룹 표시 제어 헬퍼
+    // [HTML-3-2] 우측 패널 접기/펴기(- / +) 토글
+    window.toggleUiPanel = function () {
+      const panel = document.getElementById('ui-panel');
+      const btn = document.getElementById('btn-panel-toggle');
+      if (!panel || !btn) return;
+      const isCollapsed = panel.classList.toggle('collapsed');
+      btn.textContent = isCollapsed ? '+' : '-';
+      btn.title = isCollapsed ? '패널 펴기' : '패널 접기';
+    };
+
+// [HTML-3-3] 기존건물(주1동·대지) 및 창고 건물 표시/숨김 원버튼 토글
+    window.syncSiteToggleButton = function () {
+      const chkSite = document.getElementById('chk-site');
+      const btnSite = document.getElementById('btn-site-toggle');
+      if (!chkSite || !btnSite) return;
+      btnSite.classList.toggle('active', chkSite.checked);
+      btnSite.textContent = chkSite.checked ? '기존건물·창고 숨기기' : '기존건물·창고 보이기';
+    };
+
+    window.toggleSiteBuildings = function () {
+      const chkSite = document.getElementById('chk-site');
+      if (!chkSite) return;
+      chkSite.checked = !chkSite.checked;
+      window.syncSiteToggleButton();
+      if (typeof updateVisibility === 'function') updateVisibility();
+    };
+
+    // [HTML-3-4] 창고('shed', 'shedRoof') 및 기존건물('site') 그룹 표시 제어 헬퍼
     function toggleShedGroups(showShed, showShedRoof) {
       if (typeof setGroupVisible === 'function') {
         setGroupVisible('shed', showShed);
@@ -132,7 +268,7 @@
       }
     }
 
-    // 기존 updateVisibility와 창고 레이어 동기화
+    // [HTML-3-5] 레이어 가시성 및 시점 프리셋 동기화
     const _origUpdateVisibility = window.updateVisibility;
     window.updateVisibility = function () {
       if (typeof _origUpdateVisibility === 'function') _origUpdateVisibility();
@@ -140,53 +276,10 @@
       const roofOn = document.getElementById('chk-roof').checked;
       const isShedMode = document.getElementById('btn-shed').classList.contains('active');
       toggleShedGroups(siteOn, siteOn && roofOn && !isShedMode);
+      window.syncSiteToggleButton();
     };
 
-    // 기존 setView와 버튼 활성 상태 동기화 (#btn-xray는 토글 상태 유지)
-    const _origSetView = window.setView;
-    window.setView = function (mode) {
-      document.querySelectorAll('#ui-panel .btn-grid button:not(#btn-xray)').forEach(b => b.classList.remove('active'));
-      if (typeof _origSetView === 'function') _origSetView(mode);
-      const btn = document.getElementById('btn-' + mode);
-      if (btn) btn.classList.add('active');
-      updateVisibility();
-    };
-
-    // 창고 평면도 전환 (지붕 제거 + 상단 수직 카메라 포커싱)
-    window.showShedFloorPlan = function () {
-      document.querySelectorAll('#ui-panel .btn-grid button:not(#btn-xray)').forEach(b => b.classList.remove('active'));
-      document.getElementById('btn-shed').classList.add('active');
-
-      // 주1동·창고·옹벽 표시 체크박스 자동 활성화 후 지붕만 숨김
-      document.getElementById('chk-site').checked = true;
-      if (typeof _origUpdateVisibility === 'function') _origUpdateVisibility();
-      toggleShedGroups(true, false);
-
-      // 창고 중심 좌표 계산
-      const W = (typeof HOUSE_CONFIG !== 'undefined') ? HOUSE_CONFIG.W : 8.7;
-      const D = (typeof HOUSE_CONFIG !== 'undefined') ? HOUSE_CONFIG.D : 6.0;
-      const gapR = (typeof SITE_CONFIG !== 'undefined') ? SITE_CONFIG.shedGapRight : 0.5;
-      const shW = (typeof SITE_CONFIG !== 'undefined') ? SITE_CONFIG.shedW : 3.0;
-      const shD = (typeof SITE_CONFIG !== 'undefined') ? SITE_CONFIG.shedD : 6.0;
-
-      const shedCenterX = W / 2 + gapR + shW / 2;
-      const shedCenterZ = D / 2 - shD / 2;
-
-      // Three.js camera & OrbitControls 상단 수직 뷰 이동
-      if (typeof camera !== 'undefined' && typeof controls !== 'undefined') {
-        controls.target.set(shedCenterX, 0.8, shedCenterZ);
-        camera.position.set(shedCenterX, 9.5, shedCenterZ + 0.01);
-        controls.update();
-      } else if (typeof cam !== 'undefined') {
-        cam.target = [shedCenterX, 0.8, shedCenterZ];
-        cam.theta = 0;
-        cam.phi = 0.05;
-        cam.radius = 9.5;
-        if (typeof render === 'function') render();
-      }
-    };
-
-    // 초기 화면을 전체 배치 조감도로 시작
+    // [HTML-3-6] 초기 뷰 및 애니메이션 루프 시작
     setView('overview');
     animate();
   </script>
