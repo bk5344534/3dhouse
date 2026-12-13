@@ -148,6 +148,8 @@ function addBox(w, h, d, x, y, z, rgb, layer, opts = {}) {
   mesh.position.set(x, y, z);
   mesh.castShadow = (opts.alpha === undefined || opts.alpha >= 0.9);
   mesh.receiveShadow = true;
+  mesh.userData.dims = { w, h, d };
+  mesh.userData.layer = layer;
 
   // 미세한 외곽선(건축 모형 느낌)
   if (opts.stroke !== false && h > 0.03) {
@@ -230,6 +232,7 @@ function addFace(pts, rgb, layer, opts = {}) {
   const mesh = new THREE.Mesh(geom, makeMat(rgb, opts));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  mesh.userData.layer = layer;
   if (opts.isExt) extMeshes.push(mesh);
   if (opts.isExt || opts.isWall) wallMeshes.push(mesh);
   group.add(mesh);
@@ -318,7 +321,7 @@ function setLayerState(roof, f2, xray) {
 }
 
 function setView(mode) {
-  document.querySelectorAll('#ui-panel button:not(#btn-xray)').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#ui-panel button:not(#btn-xray):not(#btn-measure)').forEach(b => b.classList.remove('active'));
   const btn = document.getElementById('btn-' + mode);
   if (btn) btn.classList.add('active');
 
@@ -341,20 +344,18 @@ function setView(mode) {
     camera.position.set(0, 11.5, 8.5);
     controls.target.set(0, 0.5, 0.3);
   } else if (mode === 'bed1_closet') {
-
-    // 1층 침실1(안방) 3단 붙박이장 & 중앙 빌트인 화장대 정면 눈높이 뷰
+    // 1층 침실1(안방) 3단 붙박이장 & 중앙 빌트인 화장대 뷰 (벽체 경계가 함께 보이도록 소폭 줌아웃)
     setLayerState(false, false, false);
     camera.near = 0.05;
     camera.fov = 60;
     camera.updateProjectionMatrix();
     controls.minDistance = 0.3;
 
-    const camX = typeof cx === 'function' ? cx(3.72, 0) : -0.80;
-    const tgtX = typeof cx === 'function' ? cx(0.35, 0) : -3.85;
-    const midZ = typeof cz === 'function' ? cz(4.78, 0) : 1.70;
+    const camX = typeof cx === 'function' ? cx(3.72, 0) : -0.63;
+    const tgtX = typeof cx === 'function' ? cx(0.35, 0) : -4.00;
+    const midZ = typeof cz === 'function' ? cz(4.78, 0) : 1.53;
     camera.position.set(camX, 1.65, midZ);
     controls.target.set(tgtX, 1.40, midZ);
-
   } else if (mode === 'floor2') {
     setLayerState(false, true, false);
     camera.position.set(-1.5, 13.5, 8.5);
@@ -403,4 +404,252 @@ window.addEventListener('DOMContentLoaded', () => {
   if (typeof setView === 'function') {
     setView('overview');
   }
+});
+
+// ----------------------------------------------------------------------------
+// [1-9] 3D 조감도 직선 거리 측정 + 부재 클릭 치수 조회 + 크기·위치 수정
+// ----------------------------------------------------------------------------
+let measureMode = false;
+let measurePoints = [];
+const measureGroup = new THREE.Group();
+scene.add(measureGroup);
+
+let selectedInspectMesh = null;
+let inspectBoxHelper = null;
+
+const toolRaycaster = new THREE.Raycaster();
+const toolPointer = new THREE.Vector2();
+let downPos = { x: 0, y: 0 };
+
+function isObjectVisibleInScene(obj) {
+  let curr = obj;
+  while (curr) {
+    if (curr.visible === false) return false;
+    curr = curr.parent;
+  }
+  return true;
+}
+
+function getVisibleTargetMeshes() {
+  const targets = [];
+  Object.values(layerGroups).forEach(grp => {
+    if (!grp.visible) return;
+    grp.traverse(obj => {
+      if (obj.isMesh && isObjectVisibleInScene(obj)) {
+        targets.push(obj);
+      }
+    });
+  });
+  return targets;
+}
+
+function clearMeasureVisuals() {
+  while (measureGroup.children.length > 0) {
+    const obj = measureGroup.children.pop();
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) obj.material.dispose();
+  }
+  measurePoints = [];
+}
+
+function updateMeasureHud(text) {
+  const el = document.getElementById('measure-readout');
+  if (el) el.textContent = text;
+}
+
+function toggleMeasureMode() {
+  measureMode = !measureMode;
+  const btn = document.getElementById('btn-measure');
+  if (btn) btn.classList.toggle('active', measureMode);
+
+  controls.enableRotate = !measureMode;
+  renderer.domElement.style.cursor = measureMode ? 'crosshair' : 'grab';
+
+  if (measureMode) {
+    clearMeasureVisuals();
+    updateMeasureHud('첫 번째 지점을 클릭하세요');
+  } else {
+    clearMeasureVisuals();
+    updateMeasureHud('거리측정 꺼짐');
+  }
+}
+
+function addMeasurePointMarker(pt) {
+  const geom = new THREE.SphereGeometry(0.07, 16, 16);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xe11d48 });
+  const sphere = new THREE.Mesh(geom, mat);
+  sphere.position.copy(pt);
+  measureGroup.add(sphere);
+}
+
+function addMeasureLine(ptA, ptB) {
+  const geom = new THREE.BufferGeometry().setFromPoints([ptA, ptB]);
+  const mat = new THREE.LineBasicMaterial({ color: 0xe11d48 });
+  const line = new THREE.Line(geom, mat);
+  measureGroup.add(line);
+}
+
+function clearInspectHighlight() {
+  if (inspectBoxHelper) {
+    scene.remove(inspectBoxHelper);
+    if (inspectBoxHelper.geometry) inspectBoxHelper.geometry.dispose();
+    if (inspectBoxHelper.material) inspectBoxHelper.material.dispose();
+    inspectBoxHelper = null;
+  }
+}
+
+function updateInspectHud(text) {
+  const el = document.getElementById('inspect-readout');
+  if (el) el.textContent = text;
+}
+
+function ensureInitialSnapshot(mesh) {
+  if (!mesh.userData.initialState) {
+    const box = new THREE.Box3().setFromObject(mesh);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    mesh.userData.initialState = {
+      w: Math.max(size.x, 0.001),
+      h: Math.max(size.y, 0.001),
+      d: Math.max(size.z, 0.001),
+      scale: mesh.scale.clone(),
+      position: mesh.position.clone()
+    };
+  }
+}
+
+function populateTransformInputs(mesh) {
+  const ctrl = document.getElementById('inspect-edit-controls');
+  if (!mesh) {
+    if (ctrl) ctrl.style.display = 'none';
+    return;
+  }
+
+  ensureInitialSnapshot(mesh);
+  mesh.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(mesh);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+
+  if (ctrl) ctrl.style.display = 'block';
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = Number(val).toFixed(2);
+  };
+
+  setVal('edit-w', size.x);
+  setVal('edit-d', size.z);
+  setVal('edit-h', size.y);
+  setVal('edit-x', mesh.position.x);
+  setVal('edit-y', mesh.position.y);
+  setVal('edit-z', mesh.position.z);
+}
+
+function refreshSelectedInspectDisplay(mesh) {
+  if (!mesh) return;
+  mesh.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(mesh);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+
+  clearInspectHighlight();
+  inspectBoxHelper = new THREE.Box3Helper(box, 0x2563eb);
+  scene.add(inspectBoxHelper);
+
+  const layerName = mesh.userData && mesh.userData.layer ? mesh.userData.layer : '구조';
+  updateInspectHud(
+    `[${layerName}] 가로(X): ${size.x.toFixed(2)}m · 세로(Z): ${size.z.toFixed(2)}m · 높이(Y): ${size.y.toFixed(2)}m`
+  );
+  populateTransformInputs(mesh);
+}
+
+function applySelectedTransform() {
+  if (!selectedInspectMesh) return;
+  ensureInitialSnapshot(selectedInspectMesh);
+
+  const newW = Math.max(parseFloat(document.getElementById('edit-w').value) || 0.01, 0.01);
+  const newD = Math.max(parseFloat(document.getElementById('edit-d').value) || 0.01, 0.01);
+  const newH = Math.max(parseFloat(document.getElementById('edit-h').value) || 0.01, 0.01);
+
+  const newX = parseFloat(document.getElementById('edit-x').value);
+  const newY = parseFloat(document.getElementById('edit-y').value);
+  const newZ = parseFloat(document.getElementById('edit-z').value);
+
+  const init = selectedInspectMesh.userData.initialState;
+  selectedInspectMesh.scale.set(
+    init.scale.x * (newW / init.w),
+    init.scale.y * (newH / init.h),
+    init.scale.z * (newD / init.d)
+  );
+
+  if (!Number.isNaN(newX) && !Number.isNaN(newY) && !Number.isNaN(newZ)) {
+    selectedInspectMesh.position.set(newX, newY, newZ);
+  }
+
+  refreshSelectedInspectDisplay(selectedInspectMesh);
+}
+
+function resetSelectedTransform() {
+  if (!selectedInspectMesh || !selectedInspectMesh.userData.initialState) return;
+  const init = selectedInspectMesh.userData.initialState;
+  selectedInspectMesh.scale.copy(init.scale);
+  selectedInspectMesh.position.copy(init.position);
+  refreshSelectedInspectDisplay(selectedInspectMesh);
+}
+
+renderer.domElement.addEventListener('pointerdown', (ev) => {
+  if (ev.button !== 0) return;
+  downPos = { x: ev.clientX, y: ev.clientY };
+});
+
+renderer.domElement.addEventListener('pointerup', (ev) => {
+  if (ev.button !== 0) return;
+  const moved = Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y);
+  if (moved > 4) return; // 화면 드래그 이동·회전 중에는 클릭 처리 생략
+
+  const rect = renderer.domElement.getBoundingClientRect();
+  toolPointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+  toolPointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+
+  toolRaycaster.setFromCamera(toolPointer, camera);
+  const hits = toolRaycaster.intersectObjects(getVisibleTargetMeshes(), false);
+
+  // 1) 거리측정 모드
+  if (measureMode) {
+    if (!hits.length) return;
+    const hitPt = hits[0].point.clone();
+
+    if (measurePoints.length >= 2) {
+      clearMeasureVisuals();
+    }
+    measurePoints.push(hitPt);
+    addMeasurePointMarker(hitPt);
+
+    if (measurePoints.length === 1) {
+      updateMeasureHud('두 번째 지점을 클릭하세요');
+    } else if (measurePoints.length === 2) {
+      const [p1, p2] = measurePoints;
+      addMeasureLine(p1, p2);
+      const dist = p1.distanceTo(p2);
+      const dx = Math.abs(p2.x - p1.x);
+      const dy = Math.abs(p2.y - p1.y);
+      const dz = Math.abs(p2.z - p1.z);
+      updateMeasureHud(
+        `거리: ${dist.toFixed(2)}m (X: ${dx.toFixed(2)}m · Y: ${dy.toFixed(2)}m · Z: ${dz.toFixed(2)}m)`
+      );
+    }
+    return;
+  }
+
+  // 2 & 3) 부재 클릭 치수 조회 + 크기/위치 수정 대상 선택
+  if (!hits.length) {
+    selectedInspectMesh = null;
+    clearInspectHighlight();
+    populateTransformInputs(null);
+    updateInspectHud('부재를 클릭하면 가로·세로·높이가 표시됩니다');
+    return;
+  }
+
+  selectedInspectMesh = hits[0].object;
+  refreshSelectedInspectDisplay(selectedInspectMesh);
 });
