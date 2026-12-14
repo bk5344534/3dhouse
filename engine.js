@@ -68,16 +68,24 @@ scene.add(dirLight);
 // ----------------------------------------------------------------------------
 // [1-4] 구조별 레이어 그룹 관리 (본채 1·2층·지붕 + 대지·창고 본체·창고 지붕)
 // ----------------------------------------------------------------------------
-const layerGroups = {
-  site:     new THREE.Group(), // 대지·옹벽·좌측 주1동
-  shed:     new THREE.Group(), // 우측 창고 본체·문·창문·선반
-  shedRoof: new THREE.Group(), // 우측 창고 사선 지붕 (창고 평면도 시 숨김)
-  base:     new THREE.Group(), // 본채 기초·데크·경사로
-  f1:       new THREE.Group(), // 본채 1층 구조 및 가구
-  f2:       new THREE.Group(), // 본채 2층 구조 및 가구
-  roof:     new THREE.Group()  // 본채 지붕
+  const layerGroups = {
+  siteGround: new THREE.Group(), // 대지 바닥·그리드선 (기존건물·창고 숨김 시에도 유지)
+  site:       new THREE.Group(), // 대지 주변 기존 주1동·부대시설
+  shed:       new THREE.Group(), // 우측 창고 본체·문·창문·선반
+  shedRoof:   new THREE.Group(), // 우측 창고 사선 지붕 (창고 평면도 시 숨김)
+  base:       new THREE.Group(), // 본채 기초·데크·경사로
+  f1:         new THREE.Group(), // 본채 1층 구조 및 가구
+  f2:         new THREE.Group(), // 본채 2층 구조 및 가구
+  roof:       new THREE.Group()  // 본채 지붕
 };
+
 Object.values(layerGroups).forEach(g => scene.add(g));
+
+function setGroupVisible(groupName, visible) {
+  if (layerGroups[groupName]) {
+    layerGroups[groupName].visible = Boolean(visible);
+  }
+}
 
 const extMeshes = [];  // 외벽 반투명(X-ray) 대상 메시 배열
 const wallMeshes = []; // 외벽 + 실내 내벽 통합 투시 대상 메시 배열
@@ -274,6 +282,7 @@ function updateLabels() {
 // ----------------------------------------------------------------------------
 // [1-7] 레이어 가시성 제어(체크박스·버튼 연동) 및 카메라 시점 프리셋 전환
 // ----------------------------------------------------------------------------
+
 function updateVisibility() {
   const showRoof = document.getElementById('chk-roof').checked;
   const showF2 = document.getElementById('chk-f2').checked;
@@ -281,19 +290,18 @@ function updateVisibility() {
   const showSite = document.getElementById('chk-site').checked;
   const isShedMode = document.getElementById('btn-shed') && document.getElementById('btn-shed').classList.contains('active');
 
-  // '외벽 투시' 버튼 활성 스타일(#btn-xray)과 체크박스(#chk-xray) 상태 동기화
   const xrayBtn = document.getElementById('btn-xray');
   if (xrayBtn) {
     xrayBtn.classList.toggle('active', isXray);
   }
 
+  layerGroups.siteGround.visible = true;
   layerGroups.roof.visible = showRoof;
   layerGroups.f2.visible = showF2;
   layerGroups.site.visible = showSite;
   layerGroups.shed.visible = showSite;
   layerGroups.shedRoof.visible = showSite && showRoof && !isShedMode;
 
-  // 외벽 및 실내 칸막이 벽체 전체 반투명 투시 전환
   wallMeshes.forEach(m => {
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     mats.forEach(mat => {
