@@ -104,7 +104,7 @@ function buildSite() {
   const h1Ridge = h1Top + SITE_CONFIG.house1RidgeH;       // 4.70m (용마루 높이)
   const h1Ov    = 0.25;
   const h1RoofCol = [130, 138, 148];
-  const h1BrickRgb = [158, 86, 62];                       // 기존건물 40cm 하단 파벽돌 색상
+  const h1BrickRgb = [118, 122, 128];                       // 기존건물 40cm 하단 파벽돌 색상
 
   // [2-1] 기존건물 하단 기초 (높이 40cm, 파벽돌 마감)
   addBox(SITE_CONFIG.house1W, baseH, SITE_CONFIG.house1D, h1X, baseH / 2, h1Z, h1BrickRgb, 'site', {
