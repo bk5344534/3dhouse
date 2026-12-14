@@ -312,19 +312,21 @@ function buildHouse() {
   addFace([[rampX1, 0.0, rampZ0], [rampX0, 0.0, rampZ0], [rampX1, deckH, rampZ0]], PAL.deck, 'base');
   addFace([[rampX1, 0.0, rampZ1], [rampX1, 0.0, rampZ0], [rampX1, deckH, rampZ0], [rampX1, deckH, rampZ1]], PAL.deck, 'base');
 
-  // [3-3] 중앙 현관 앞 데크 & 2단 계단 (X: 3.0 ~ 5.2m)
+  // [3-3] 중앙 현관 앞 데크(Z 1.0m 유지) & 2단 계단(각 단 Z폭 0.25m) (X: 3.0 ~ 5.2m)
   const midW = 2.2, midX = cx(3.0, midW), midDeckD = 1.0;
+  const stepD = 0.25;
   addBox(midW, deckH, midDeckD, midX, deckH / 2, zFrontWall + midDeckD / 2, PAL.deck, 'base', { topPattern: 'deck' });
   for (let i = 0; i < 2; i++) {
     const sH = deckH * ((2 - i) / 3);
-    addBox(midW, sH, 0.2, midX, sH / 2, zFrontWall + midDeckD + 0.1 + i * 0.2, PAL.deck, 'base');
+    addBox(midW, sH, stepD, midX, sH / 2, zFrontWall + midDeckD + stepD / 2 + i * stepD, PAL.deck, 'base');
   }
 
-  // [3-4] 우측 거실 앞 메인 데크 (X: 5.2 ~ 8.3m, 돌출 1.4m) & 우측면 2단 계단
-  addBox(3.1, deckH, 1.4, cx(5.2, 3.1), deckH / 2, zFrontWall + 0.7, PAL.deck, 'base', { topPattern: 'deck' });
+  // [3-4] 우측 거실 앞 메인 데크(Z 돌출 1.4m -> 1.5m) & 우측면 2단 계단(Z폭 1.4m -> 1.5m)
+  const rightDeckD = 1.5;
+  addBox(3.1, deckH, rightDeckD, cx(5.2, 3.1), deckH / 2, zFrontWall + rightDeckD / 2, PAL.deck, 'base', { topPattern: 'deck' });
   for (let i = 0; i < 2; i++) {
     const sH = deckH * ((2 - i) / 3);
-    addBox(0.2, sH, 1.4, cx(8.3 + i * 0.2, 0.2), sH / 2, zFrontWall + 0.7, PAL.deck, 'base');
+    addBox(0.2, sH, rightDeckD, cx(8.3 + i * 0.2, 0.2), sH / 2, zFrontWall + rightDeckD / 2, PAL.deck, 'base');
   }
 
 
@@ -341,7 +343,7 @@ function buildHouse() {
   // [4-1] 1층 바닥재 (전체 오크 강마루 + 습식/현관 구역 그레이 포세린 타일)
   addBox(C.W - tExt, 0.04, C.D - tExt, 0, y1 + 0.02, 0, PAL.wood, 'f1', { topPattern: 'wood' });
 
-  // [주방바닦1: 그레이 포세린 타일] (주방바닦2 선택 시 숨겨져 아래 전체 오크 강마루가 그대로 노출됨)
+  // [주방바닥1: 그레이 포세린 타일] (주방바닥2 선택 시 숨겨져 아래 전체 오크 강마루가 그대로 노출됨)
   const kTileMesh = addBox(3.14, 0.05, 1.94, cx(5.4, 3.14), y1 + 0.025, cz(0.16, 1.94), PAL.tile, 'f1', { topPattern: 'tile' });
   if (typeof kitchenFloorGroups !== 'undefined') {
     kitchenFloorGroups.opt1.add(kTileMesh);
@@ -643,7 +645,7 @@ function buildFurniture(y1, y2) {
   addFurn(sinkW, sinkLowH, sinkLowD, cx(sinkX0, sinkW), sinkLowY, cz(kZ0, sinkLowD), matCab, 'f1'); // 개수대 하부장 본체
   addBox(0.015, sinkLowH - 0.04, 0.02, cx(sinkMidX - 0.0075, 0.015), sinkLowY, cz(kZ0 + sinkLowD, 0.02), kSplitCol, 'f1'); // 개수대 하부장 가운데 분할선
   addBox(0.02, 0.16, 0.02, cx(sinkMidX - 0.07, 0.02), sinkLowY + 0.18, cz(kZ0 + sinkLowD + 0.01, 0.02), kHandleCol, 'f1'); // 개수대 하부장 좌측 손잡이
-    // addBox(0.02, 0.16, 0.02, cx(sinkMidX + 0.05, 0.02), sinkLowY + 0.18, cz(kZ0 + sinkLowD + 0.01, 0.02), kHandleCol, 'f1'); // 개수대 하부장 우측 손잡이
+  // addBox(0.02, 0.16, 0.02, cx(sinkMidX + 0.05, 0.02), sinkLowY + 0.18, cz(kZ0 + sinkLowD + 0.01, 0.02), kHandleCol, 'f1'); // 개수대 하부장 우측 손잡이
 
   addBox(sinkW, 0.04, 0.66, cx(sinkX0, sinkW), y1 + 0.87, cz(kZ0, 0.66), matTop, 'f1'); // 개수대 상판
   addBox(0.66, 0.02, 0.46, cx(kX0 + 1.65, 0.66), y1 + 0.89, cz(kZ0 + 0.10, 0.46), [165, 172, 180], 'f1'); // 싱크볼
