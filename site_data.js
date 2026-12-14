@@ -83,8 +83,8 @@ function buildSite() {
     if (gz && gz.userData) gz.userData.isGroundFloor = true;
   }
 
-  // --------------------------------------------------------------------------
-  // 2. 좌측 기존 건물 (40cm 기초 + 3.0m 벽체 + 전·후면 경사 박공지붕 + 현관·창호)
+// --------------------------------------------------------------------------
+  // 2. 좌측 기존 건물 (40cm 파벽돌 기초 + 3.0m 벽체 + 전·후면 경사 박공지붕 + 현관·창호)
   // --------------------------------------------------------------------------
   const h1X1 = -W / 2 - SITE_CONFIG.house1GapLeft;         // 기존건물 우측 외벽 X선
   const h1X0 = h1X1 - SITE_CONFIG.house1W;                // 기존건물 좌측 외벽 X선
@@ -104,10 +104,17 @@ function buildSite() {
   const h1Ridge = h1Top + SITE_CONFIG.house1RidgeH;       // 4.70m (용마루 높이)
   const h1Ov    = 0.25;
   const h1RoofCol = [130, 138, 148];
+  const h1BrickRgb = [158, 86, 62];                       // 기존건물 40cm 하단 파벽돌 색상
 
-  // [2-1] 기존건물 콘크리트 기초 (높이 40cm)
-  addBox(SITE_CONFIG.house1W, baseH, SITE_CONFIG.house1D, h1X, baseH / 2, h1Z, PAL.concrete, 'site');
-  addBox(bumpW, baseH, bumpD, h1X0 + bumpW / 2, baseH / 2, h1ZF + bumpD / 2, PAL.concrete, 'site');
+  // [2-1] 기존건물 하단 기초 (높이 40cm, 파벽돌 마감)
+  addBox(SITE_CONFIG.house1W, baseH, SITE_CONFIG.house1D, h1X, baseH / 2, h1Z, h1BrickRgb, 'site', {
+    pattern: 'brick',
+    topRgb: PAL.concrete
+  });
+  addBox(bumpW, baseH, bumpD, h1X0 + bumpW / 2, baseH / 2, h1ZF + bumpD / 2, h1BrickRgb, 'site', {
+    pattern: 'brick',
+    topRgb: PAL.concrete
+  });
 
   // [2-2] 기존건물 1층 외벽 (메인 본체 3.0m + 좌측 전면 돌출부는 지붕 경사 높이에 맞춰 낮춤)
   const wallMidY = baseH + wallH / 2;
