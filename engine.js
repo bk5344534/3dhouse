@@ -124,29 +124,89 @@ function setKitchenFloor(optionNum) {
 // ----------------------------------------------------------------------------
 // [1-5] 기본 3D 도형·건축 요소 생성 유틸리티 (박스, 벽체, 가구, 창호, 다각형 면)
 // ----------------------------------------------------------------------------
+const _brickTextureCache = {};
+
+function getBrickVeneerTexture(baseRgb) {
+  const key = baseRgb.join(',');
+  if (_brickTextureCache[key]) return _brickTextureCache[key];
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  // 줄눈(모르타르) 배경
+  ctx.fillStyle = '#d6d2c9';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const rows = 4;
+  const cols = 4;
+  const mortar = 4;
+  const rowH = canvas.height / rows;
+  const colW = canvas.width / cols;
+
+  for (let r = 0; r < rows; r++) {
+    const shiftX = (r % 2) * (colW * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      // 파벽돌 특유의 벽돌 낱장별 미세 색조 차이
+      const delta = ((r * 5 + c * 11) % 5 - 2) * 8;
+      const rr = Math.min(255, Math.max(0, baseRgb[0] + delta));
+      const gg = Math.min(255, Math.max(0, baseRgb[1] + delta * 0.7));
+      const bb = Math.min(255, Math.max(0, baseRgb[2] + delta * 0.5));
+
+      ctx.fillStyle = `rgb(${rr | 0}, ${gg | 0}, ${bb | 0})`;
+      ctx.fillRect(
+        c * colW + shiftX + mortar * 0.5,
+        r * rowH + mortar * 0.5,
+        colW - mortar,
+        rowH - mortar
+      );
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1);
+  tex.needsUpdate = true;
+
+  _brickTextureCache[key] = tex;
+  return tex;
+}
+
 function rgbToHex(rgb) {
   return (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
 }
 
 function makeMat(rgb, opts = {}) {
   const alpha = opts.alpha !== undefined ? opts.alpha : 1.0;
-  return new THREE.MeshLambertMaterial({
-    color: rgbToHex(rgb),
+  const isBrick = opts.pattern === 'brick';
+  const matOptions = {
+    color: isBrick ? 0xffffff : rgbToHex(rgb),
     transparent: alpha < 1.0,
     opacity: alpha,
     side: THREE.DoubleSide
-  });
+  };
+
+  if (isBrick) {
+    matOptions.map = getBrickVeneerTexture(rgb);
+  }
+
+  return new THREE.MeshLambertMaterial(matOptions);
 }
 
-// 육면체(박스) 생성 (상단 단면 색상 분리 및 모형 외곽선 지원)
+// 육면체(박스) 생성 (상단 단면 색상 분리, 파벽돌 패턴 및 모형 외곽선 지원)
 function addBox(w, h, d, x, y, z, rgb, layer, opts = {}) {
   const group = layerGroups[layer] || layerGroups.f1;
   const geom = new THREE.BoxGeometry(w, h, d);
 
   let mat;
-  if (opts.topRgb) {
+  if (opts.topRgb || opts.topPattern) {
     const sideMat = makeMat(rgb, opts);
-    const topMat = makeMat(opts.topRgb, opts);
+    const topOpts = Object.assign({}, opts, {
+      pattern: opts.topPattern || opts.pattern
+    });
+    const topMat = makeMat(opts.topRgb || rgb, topOpts);
     mat = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
   } else {
     mat = makeMat(rgb, opts);
