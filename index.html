@@ -136,7 +136,7 @@
       <button id="btn-shed" class="full-span" onclick="showShedFloorPlan()">창고 평면도 (3×6m)</button>
     </div>
 
-<!-- [HTML-2B-2] 구조 레이어 표시 제어 -->
+    <!-- [HTML-2B-2] 구조 레이어 표시 제어 -->
     <div class="sec-title">구조 레이어 제어</div>
     <div class="btn-grid" style="margin-bottom: 6px;">
       <button id="btn-site-toggle" class="full-span active" type="button" onclick="if(typeof toggleSiteBuildings==='function') toggleSiteBuildings()">기존건물·창고 표시/숨김</button>
@@ -230,7 +230,7 @@
       btn.title = isCollapsed ? '패널 펴기' : '패널 접기';
     };
 
-// [HTML-3-3] 기존건물(주1동·대지) 및 창고 건물 표시/숨김 원버튼 토글
+    // [HTML-3-3] 기존건물(주1동) 및 창고 건물 표시/숨김 원버튼 토글
     window.syncSiteToggleButton = function () {
       const chkSite = document.getElementById('chk-site');
       const btnSite = document.getElementById('btn-site-toggle');
@@ -247,23 +247,35 @@
       if (typeof updateVisibility === 'function') updateVisibility();
     };
 
-    // [HTML-3-4] 창고('shed', 'shedRoof') 및 기존건물('site') 그룹 표시 제어 헬퍼
-    function toggleShedGroups(showShed, showShedRoof) {
+    // [HTML-3-4] 대지 바닥('siteGround'), 기존건물('site'), 창고('shed', 'shedRoof') 그룹 표시 제어 헬퍼
+    function applySiteAndShedVisibility(siteOn, roofOn, isShedMode) {
+      const showSiteBuildings = siteOn;
+      const showShedBuildings = siteOn || isShedMode;
+      const showShedRoof = showShedBuildings && roofOn && !isShedMode;
+
       if (typeof setGroupVisible === 'function') {
-        setGroupVisible('shed', showShed);
+        setGroupVisible('siteGround', true);
+        setGroupVisible('site', showSiteBuildings);
+        setGroupVisible('shed', showShedBuildings);
         setGroupVisible('shedRoof', showShedRoof);
       }
+
       if (typeof scene !== 'undefined' && scene.traverse) {
         scene.traverse(obj => {
           const grp = obj.userData && (obj.userData.group || obj.userData.layer);
-          if (grp === 'shed') obj.visible = showShed;
-          if (grp === 'shedRoof') obj.visible = showShedRoof;
+          if (grp === 'siteGround') obj.visible = true;
+          else if (grp === 'site') obj.visible = showSiteBuildings;
+          else if (grp === 'shed') obj.visible = showShedBuildings;
+          else if (grp === 'shedRoof') obj.visible = showShedRoof;
         });
       }
+
       if (typeof meshes !== 'undefined' && Array.isArray(meshes)) {
         meshes.forEach(m => {
-          if (m.group === 'shed') m.visible = showShed;
-          if (m.group === 'shedRoof') m.visible = showShedRoof;
+          if (m.group === 'siteGround') m.visible = true;
+          else if (m.group === 'site') m.visible = showSiteBuildings;
+          else if (m.group === 'shed') m.visible = showShedBuildings;
+          else if (m.group === 'shedRoof') m.visible = showShedRoof;
         });
       }
     }
@@ -272,14 +284,20 @@
     const _origUpdateVisibility = window.updateVisibility;
     window.updateVisibility = function () {
       if (typeof _origUpdateVisibility === 'function') _origUpdateVisibility();
-      const siteOn = document.getElementById('chk-site').checked;
-      const roofOn = document.getElementById('chk-roof').checked;
-      const isShedMode = document.getElementById('btn-shed').classList.contains('active');
-      toggleShedGroups(siteOn, siteOn && roofOn && !isShedMode);
+      const chkSite = document.getElementById('chk-site');
+      const chkRoof = document.getElementById('chk-roof');
+      const btnShed = document.getElementById('btn-shed');
+
+      const siteOn = chkSite ? chkSite.checked : true;
+      const roofOn = chkRoof ? chkRoof.checked : false;
+      const isShedMode = btnShed ? btnShed.classList.contains('active') : false;
+
+      applySiteAndShedVisibility(siteOn, roofOn, isShedMode);
       window.syncSiteToggleButton();
     };
 
     // [HTML-3-6] 초기 뷰 및 애니메이션 루프 시작
+    window.updateVisibility();
     setView('overview');
     animate();
   </script>
