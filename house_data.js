@@ -643,7 +643,7 @@ function buildFurniture(y1, y2) {
   addFurn(sinkW, sinkLowH, sinkLowD, cx(sinkX0, sinkW), sinkLowY, cz(kZ0, sinkLowD), matCab, 'f1'); // 개수대 하부장 본체
   addBox(0.015, sinkLowH - 0.04, 0.02, cx(sinkMidX - 0.0075, 0.015), sinkLowY, cz(kZ0 + sinkLowD, 0.02), kSplitCol, 'f1'); // 개수대 하부장 가운데 분할선
   addBox(0.02, 0.16, 0.02, cx(sinkMidX - 0.07, 0.02), sinkLowY + 0.18, cz(kZ0 + sinkLowD + 0.01, 0.02), kHandleCol, 'f1'); // 개수대 하부장 좌측 손잡이
-  addBox(0.02, 0.16, 0.02, cx(sinkMidX + 0.05, 0.02), sinkLowY + 0.18, cz(kZ0 + sinkLowD + 0.01, 0.02), kHandleCol, 'f1'); // 개수대 하부장 우측 손잡이
+    // addBox(0.02, 0.16, 0.02, cx(sinkMidX + 0.05, 0.02), sinkLowY + 0.18, cz(kZ0 + sinkLowD + 0.01, 0.02), kHandleCol, 'f1'); // 개수대 하부장 우측 손잡이
 
   addBox(sinkW, 0.04, 0.66, cx(sinkX0, sinkW), y1 + 0.87, cz(kZ0, 0.66), matTop, 'f1'); // 개수대 상판
   addBox(0.66, 0.02, 0.46, cx(kX0 + 1.65, 0.66), y1 + 0.89, cz(kZ0 + 0.10, 0.46), [165, 172, 180], 'f1'); // 싱크볼
