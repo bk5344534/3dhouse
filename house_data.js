@@ -325,16 +325,18 @@ function buildHouse() {
     addBox(midW, sH, stepD, midX, sH / 2, zFrontWall + midDeckD + stepD / 2 + i * stepD, PAL.deck, 'base');
   }
 
-  // [3-4] 우측 거실 앞 메인 데크(Z 돌출 1.4m -> 1.5m) & 우측면 2단 계단(Z폭 1.4m -> 1.5m)
+// [3-4] 우측 거실 앞 메인 데크(가로 3.1m -> 3.0m) & 우측면 2단 계단(각 단 X폭 0.20m -> 0.25m)
   const rightDeckD = 1.5;
-  addBox(3.1, deckH, rightDeckD, cx(5.2, 3.1), deckH / 2, zFrontWall + rightDeckD / 2, PAL.deck, 'base', { topPattern: 'deck' });
+  const rightDeckX0 = 5.2;
+  const rightDeckW = 3.0;
+  const rightStepX = 0.25;
+  addBox(rightDeckW, deckH, rightDeckD, cx(rightDeckX0, rightDeckW), deckH / 2, zFrontWall + rightDeckD / 2, PAL.deck, 'base', { topPattern: 'deck' });
   for (let i = 0; i < 2; i++) {
     const sH = deckH * ((2 - i) / 3);
-    addBox(0.2, sH, rightDeckD, cx(8.3 + i * 0.2, 0.2), sH / 2, zFrontWall + rightDeckD / 2, PAL.deck, 'base');
+    addBox(rightStepX, sH, rightDeckD, cx(rightDeckX0 + rightDeckW + i * rightStepX, rightStepX), sH / 2, zFrontWall + rightDeckD / 2, PAL.deck, 'base');
   }
 
-
-  // --------------------------------------------------------------------------
+// --------------------------------------------------------------------------
   // [4] 2. 1층 바닥, 외벽, 내벽 및 창호
   // --------------------------------------------------------------------------
   const y1 = C.H_BASE;          // 1층 바닥 기준 높이 (0.4m)
@@ -375,12 +377,12 @@ function buildHouse() {
   addWall(tExt, h1, C.D, cx(0, tExt), y1Mid, 0, PAL.stucco, 'f1', true);
   addWall(tExt, hRoom1, C.D, cx(C.W - tExt, tExt), y1 + hRoom1 / 2, 0, PAL.stucco, 'f1', true);
 
-  // 전면 외벽: 침실·현관(2.7m) + 거실 구역(X: 5.4~8.7m, 3.0m 상향, 거실창 하부 벽 +0.10m 상향)
+  // 전면 외벽: 침실·현관(2.7m) + 거실 구역(X: 5.4~8.7m, 3.0m 상향, 거실창 하단 0.10m 하향 확장 -> 2.3m x 2.4m)
   addWallWithOpenings('x', 0, 3.9, tExt, y1, h1, fZ1, PAL.stucco, 'f1', true, [
     { pos: 1.1, len: 1.8, y0: y1 + 1.20, h: 1.2 } // 1층 침실 전면창 개구부 하단 1.20m로 상향
   ]);
   addWallWithOpenings('x', 5.4, 3.3, tExt, y1, hRoom1, fZ1, PAL.stucco, 'f1', true, [
-    { pos: 5.75, len: 2.6, y0: y1 + 0.20, h: 2.30 }
+    { pos: 5.90, len: 2.3, y0: y1 + 0.10, h: 2.40 }
   ]);
   addWall(1.5, headerH, tExt, cx(3.9, 1.5), y1 + doorH + headerH / 2, fZ1, PAL.stucco, 'f1', true);
   addWall(0.10, doorH, tExt, cx(3.90, 0.10), y1 + doorH / 2, fZ1, PAL.stucco, 'f1', true);
@@ -448,10 +450,10 @@ function buildHouse() {
   addWall(1.5, headerH, tInt, cx(3.9, 1.5), y1 + doorH + headerH / 2, cz(4.0, 0), PAL.wallInt, 'f1');
 
   // [4-6] 1층 창호 및 외부 출입문
-  addWindow(1.8, 1.2, tExt + 0.05, cx(1.1, 1.8), y1 + 1.80, fZ1, 'f1', 2);       // 1층 침실 전면창 (바닥에서 하단 1.20m 높이로 상향)
+  addWindow(1.8, 1.2, tExt + 0.05, cx(1.1, 1.8), y1 + 1.80, fZ1, 'f1', 2);       // 1층 침실 전면창 (바닥에서 하단 1.20m 높이)
   addBox(0.95, 2.10, tExt + 0.04, cx(4.0, 0.95), y1 + 1.05, fZ1, PAL.door, 'f1'); // 1층 현관 출입문
   addBox(0.04, 0.24, tExt + 0.14, cx(4.09, 0.04), y1 + 1.02, fZ1, [56, 62, 70], 'f1'); // 1층 현관 출입문 손잡이
-  addWindow(2.6, 2.3, tExt + 0.05, cx(5.75, 2.6), y1 + 1.35, fZ1, 'f1', 2);     // 1층 거실 대형창
+  addWindow(2.3, 2.4, tExt + 0.05, cx(5.90, 2.3), y1 + 1.30, fZ1, 'f1', 2);     // 1층 거실 대형창 (2.3m x 2.4m)
 
   addWindow(0.5, 0.5, tExt + 0.05, cx(2.06, 0.5), y1 + 1.65, bZ1, 'f1', 2);      // 1층 배면 좌측 소형창 (침실/다용도실 측)
   addWindow(0.5, 0.5, tExt + 0.05, cx(4.06, 0.5), y1 + 1.65, bZ1, 'f1', 2);      // 1층 배면 중앙 소형창 (욕실/복도 측)
