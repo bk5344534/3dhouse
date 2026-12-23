@@ -90,6 +90,60 @@ function setGroupVisible(groupName, visible) {
 const extMeshes = [];  // 외벽 반투명(X-ray) 대상 메시 배열
 const wallMeshes = []; // 외벽 + 실내 내벽 통합 투시 대상 메시 배열
 const labels = [];     // 3D 공간 텍스트 라벨 배열
+const furnGroups = []; // 개별 가구 그룹 배열 (통째 선택·이동·회전·크기 수정용)
+let _activeFurnGroup = null;
+
+// 가구 단위 THREE.Group 생성 (피벗을 가구 바닥 중심으로 자동 이동)
+function addFurnGroup(name, layer, parentGroup, buildFn) {
+  const grp = new THREE.Group();
+  grp.userData.isFurnGroup = true;
+  grp.userData.furnName = name;
+  grp.userData.layer = layer;
+  grp.userData.rotDeg = 0;
+
+  const targetParent = parentGroup || layerGroups[layer] || layerGroups.f1;
+  targetParent.add(grp);
+
+  const prev = _activeFurnGroup;
+  _activeFurnGroup = grp;
+  try {
+    buildFn(grp);
+  } finally {
+    _activeFurnGroup = prev;
+  }
+
+  if (grp.children.length > 0) {
+    grp.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(grp);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    const pivotX = center.x;
+    const pivotY = box.min.y;
+    const pivotZ = center.z;
+
+    grp.children.forEach(ch => {
+      ch.position.x -= pivotX;
+      ch.position.y -= pivotY;
+      ch.position.z -= pivotZ;
+    });
+    grp.position.set(pivotX, pivotY, pivotZ);
+    grp.updateMatrixWorld(true);
+
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    grp.userData.initialState = {
+      w: Math.max(size.x, 0.001),
+      h: Math.max(size.y, 0.001),
+      d: Math.max(size.z, 0.001),
+      scale: grp.scale.clone(),
+      position: grp.position.clone(),
+      rotDeg: 0
+    };
+  }
+
+  furnGroups.push(grp);
+  return grp;
+}
 
 // 1층 안방 화장대 1안(분리형) / 2안(빌트인 3단) 실시간 전환 그룹
 const bed1VanityGroups = {
@@ -197,7 +251,7 @@ function makeMat(rgb, opts = {}) {
 
 // 육면체(박스) 생성 (상단 단면 색상 분리, 파벽돌 패턴 및 모형 외곽선 지원)
 function addBox(w, h, d, x, y, z, rgb, layer, opts = {}) {
-  const group = layerGroups[layer] || layerGroups.f1;
+  const group = _activeFurnGroup || layerGroups[layer] || layerGroups.f1;
   const geom = new THREE.BoxGeometry(w, h, d);
 
   let mat;
@@ -283,7 +337,7 @@ function addWindow(w, h, d, x, y, z, layer, divisions = 2) {
 
 // 임의의 3~4각형 면 생성 (경사로, 지붕 경사면, 박공 삼각벽, 대지 등)
 function addFace(pts, rgb, layer, opts = {}) {
-  const group = layerGroups[layer] || layerGroups.f1;
+  const group = _activeFurnGroup || layerGroups[layer] || layerGroups.f1;
   const geom = new THREE.BufferGeometry();
   const vertices = [];
 
@@ -484,6 +538,12 @@ scene.add(measureGroup);
 
 let selectedInspectMesh = null;
 let inspectBoxHelper = null;
+const clearanceGroup = new THREE.Group();
+scene.add(clearanceGroup);
+const customFurnGroups = [];
+let customFurnCounter = 0;
+const LAYOUT_STORAGE_KEY = 'house3d_layout_slots_v1';
+let activeLayoutSlot = 'A';
 
 const toolRaycaster = new THREE.Raycaster();
 const toolPointer = new THREE.Vector2();
@@ -498,13 +558,29 @@ function isObjectVisibleInScene(obj) {
   return true;
 }
 
-function getVisibleTargetMeshes() {
+function findFurnGroupAncestor(obj) {
+  let curr = obj;
+  while (curr) {
+    if (curr.userData && curr.userData.isFurnGroup) return curr;
+    curr = curr.parent;
+  }
+  return null;
+}
+
+function isFurnOnlyMode() {
+  const chk = document.getElementById('chk-furn-only');
+  return chk ? chk.checked : true;
+}
+
+function getVisibleTargetMeshes(furnOnly = false) {
   const targets = [];
   Object.values(layerGroups).forEach(grp => {
     if (!grp.visible) return;
     grp.traverse(obj => {
       if (obj.isMesh && isObjectVisibleInScene(obj)) {
-        targets.push(obj);
+        if (!furnOnly || findFurnGroupAncestor(obj)) {
+          targets.push(obj);
+        }
       }
     });
   });
@@ -557,6 +633,125 @@ function addMeasureLine(ptA, ptB) {
   measureGroup.add(line);
 }
 
+function clearClearanceVisuals() {
+  while (clearanceGroup.children.length > 0) {
+    const obj = clearanceGroup.children.pop();
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) obj.material.dispose();
+  }
+}
+
+function isClearanceEnabled() {
+  const chk = document.getElementById('chk-clearance');
+  return chk ? chk.checked : true;
+}
+
+function addClearanceLine(p1, p2, colorHex, axis) {
+  const geom = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+  const mat = new THREE.LineBasicMaterial({ color: colorHex, depthTest: false, transparent: true, opacity: 0.9 });
+  const line = new THREE.Line(geom, mat);
+  line.renderOrder = 999;
+  clearanceGroup.add(line);
+
+  // 양끝 치수 눈금선
+  const tick = 0.08;
+  const tickPts = axis === 'x'
+    ? [
+        new THREE.Vector3(p1.x, p1.y, p1.z - tick), new THREE.Vector3(p1.x, p1.y, p1.z + tick),
+        new THREE.Vector3(p2.x, p2.y, p2.z - tick), new THREE.Vector3(p2.x, p2.y, p2.z + tick)
+      ]
+    : [
+        new THREE.Vector3(p1.x - tick, p1.y, p1.z), new THREE.Vector3(p1.x + tick, p1.y, p1.z),
+        new THREE.Vector3(p2.x - tick, p2.y, p2.z), new THREE.Vector3(p2.x + tick, p2.y, p2.z)
+      ];
+  const tickGeom = new THREE.BufferGeometry().setFromPoints(tickPts);
+  const tickLines = new THREE.LineSegments(tickGeom, mat.clone());
+  tickLines.renderOrder = 999;
+  clearanceGroup.add(tickLines);
+}
+
+function computeAndDrawClearances(obj, targetBox) {
+  clearClearanceVisuals();
+  if (!obj || !isClearanceEnabled()) return null;
+
+  const layer = obj.userData && obj.userData.layer;
+  if (layer !== 'f1' && layer !== 'f2') return null;
+
+  const obsBoxes = [];
+  wallMeshes.forEach(m => {
+    if (m.userData && m.userData.layer === layer && isObjectVisibleInScene(m)) {
+      m.updateMatrixWorld(true);
+      obsBoxes.push(new THREE.Box3().setFromObject(m));
+    }
+  });
+  furnGroups.forEach(g => {
+    if (g !== obj && g.userData && g.userData.layer === layer && isObjectVisibleInScene(g)) {
+      g.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(g);
+      if ((b.max.y - b.min.y) > 0.03) {
+        obsBoxes.push(b);
+      }
+    }
+  });
+
+  const best = { left: null, right: null, back: null, front: null };
+  const trySet = (dir, dist, coord) => {
+    if (best[dir] === null || dist < best[dir].dist) {
+      best[dir] = { dist, coord };
+    }
+  };
+
+  obsBoxes.forEach(b => {
+    const yOverlap = b.max.y > targetBox.min.y + 0.03 && b.min.y < targetBox.max.y - 0.03;
+    if (!yOverlap) return;
+
+    const zOverlap = b.max.z > targetBox.min.z + 0.02 && b.min.z < targetBox.max.z - 0.02;
+    if (zOverlap) {
+      if (b.max.x <= targetBox.min.x + 0.05) {
+        trySet('left', Math.max(0, targetBox.min.x - b.max.x), b.max.x);
+      }
+      if (b.min.x >= targetBox.max.x - 0.05) {
+        trySet('right', Math.max(0, b.min.x - targetBox.max.x), b.min.x);
+      }
+    }
+
+    const xOverlap = b.max.x > targetBox.min.x + 0.02 && b.min.x < targetBox.max.x - 0.02;
+    if (xOverlap) {
+      if (b.max.z <= targetBox.min.z + 0.05) {
+        trySet('back', Math.max(0, targetBox.min.z - b.max.z), b.max.z);
+      }
+      if (b.min.z >= targetBox.max.z - 0.05) {
+        trySet('front', Math.max(0, b.min.z - targetBox.max.z), b.min.z);
+      }
+    }
+  });
+
+  const midX = (targetBox.min.x + targetBox.max.x) / 2;
+  const midZ = (targetBox.min.z + targetBox.max.z) / 2;
+  const lineY = targetBox.min.y + Math.min(0.45, Math.max(0.18, (targetBox.max.y - targetBox.min.y) * 0.45));
+  const colorForDist = (d) => (d < 0.02 ? 0x64748b : (d < 0.60 ? 0xf59e0b : 0x10b981));
+
+  if (best.left && best.left.dist > 0.01) {
+    addClearanceLine(new THREE.Vector3(best.left.coord, lineY, midZ), new THREE.Vector3(targetBox.min.x, lineY, midZ), colorForDist(best.left.dist), 'x');
+  }
+  if (best.right && best.right.dist > 0.01) {
+    addClearanceLine(new THREE.Vector3(targetBox.max.x, lineY, midZ), new THREE.Vector3(best.right.coord, lineY, midZ), colorForDist(best.right.dist), 'x');
+  }
+  if (best.back && best.back.dist > 0.01) {
+    addClearanceLine(new THREE.Vector3(midX, lineY, best.back.coord), new THREE.Vector3(midX, lineY, targetBox.min.z), colorForDist(best.back.dist), 'z');
+  }
+  if (best.front && best.front.dist > 0.01) {
+    addClearanceLine(new THREE.Vector3(midX, lineY, targetBox.max.z), new THREE.Vector3(midX, lineY, best.front.coord), colorForDist(best.front.dist), 'z');
+  }
+
+  return {
+    left: best.left ? best.left.dist : null,
+    right: best.right ? best.right.dist : null,
+    back: best.back ? best.back.dist : null,
+    front: best.front ? best.front.dist : null
+  };
+}
+
 function clearInspectHighlight() {
   if (inspectBoxHelper) {
     scene.remove(inspectBoxHelper);
@@ -564,6 +759,7 @@ function clearInspectHighlight() {
     if (inspectBoxHelper.material) inspectBoxHelper.material.dispose();
     inspectBoxHelper = null;
   }
+  clearClearanceVisuals();
 }
 
 function updateInspectHud(text) {
@@ -571,89 +767,163 @@ function updateInspectHud(text) {
   if (el) el.textContent = text;
 }
 
-function ensureInitialSnapshot(mesh) {
-  if (!mesh.userData.initialState) {
-    const box = new THREE.Box3().setFromObject(mesh);
+function ensureInitialSnapshot(obj) {
+  if (!obj.userData.initialState) {
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
     const size = new THREE.Vector3();
     box.getSize(size);
-    mesh.userData.initialState = {
+    obj.userData.initialState = {
       w: Math.max(size.x, 0.001),
       h: Math.max(size.y, 0.001),
       d: Math.max(size.z, 0.001),
-      scale: mesh.scale.clone(),
-      position: mesh.position.clone()
+      scale: obj.scale.clone(),
+      position: obj.position.clone(),
+      rotDeg: obj.userData.rotDeg || 0
     };
   }
 }
 
-function populateTransformInputs(mesh) {
+function getCurrentLocalDims(obj) {
+  ensureInitialSnapshot(obj);
+  const init = obj.userData.initialState;
+  return {
+    w: init.w * (obj.scale.x / Math.max(init.scale.x, 0.0001)),
+    h: init.h * (obj.scale.y / Math.max(init.scale.y, 0.0001)),
+    d: init.d * (obj.scale.z / Math.max(init.scale.z, 0.0001))
+  };
+}
+
+function getHousePlanOffset() {
+  const w = typeof HOUSE_CONFIG !== 'undefined' ? HOUSE_CONFIG.W : 8.7;
+  const d = typeof HOUSE_CONFIG !== 'undefined' ? HOUSE_CONFIG.D : 6.5;
+  return { ox: w / 2, oz: d / 2 };
+}
+
+function worldToPlanXZ(wx, wz) {
+  const { ox, oz } = getHousePlanOffset();
+  return { x: wx + ox, z: wz + oz };
+}
+
+function planToWorldXZ(px, pz) {
+  const { ox, oz } = getHousePlanOffset();
+  return { x: px - ox, z: pz - oz };
+}
+
+function getDragSnapSize() {
+  const sel = document.getElementById('sel-snap');
+  if (!sel) return 0.05;
+  const val = parseFloat(sel.value);
+  return Number.isNaN(val) ? 0.05 : val;
+}
+
+function isDragMoveEnabled() {
+  const chk = document.getElementById('chk-drag-move');
+  return chk ? chk.checked : true;
+}
+
+let isDraggingFurn = false;
+let didDragMove = false;
+const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const dragIntersect = new THREE.Vector3();
+const dragOffset = new THREE.Vector3();
+
+function setToolPointerFromEvent(ev) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  toolPointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+  toolPointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+}
+
+function populateTransformInputs(obj) {
   const ctrl = document.getElementById('inspect-edit-controls');
-  if (!mesh) {
+  const delBtn = document.getElementById('btn-delete-custom');
+  if (!obj) {
     if (ctrl) ctrl.style.display = 'none';
+    if (delBtn) delBtn.style.display = 'none';
     return;
   }
 
-  ensureInitialSnapshot(mesh);
-  mesh.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(mesh);
-  const size = new THREE.Vector3();
-  box.getSize(size);
-
+  const dims = getCurrentLocalDims(obj);
+  const planPos = worldToPlanXZ(obj.position.x, obj.position.z);
   if (ctrl) ctrl.style.display = 'block';
+  if (delBtn) delBtn.style.display = (obj.userData && obj.userData.isCustomFurn) ? 'inline-block' : 'none';
   const setVal = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.value = Number(val).toFixed(2);
   };
 
-  setVal('edit-w', size.x);
-  setVal('edit-d', size.z);
-  setVal('edit-h', size.y);
-  setVal('edit-x', mesh.position.x);
-  setVal('edit-y', mesh.position.y);
-  setVal('edit-z', mesh.position.z);
+  setVal('edit-w', dims.w);
+  setVal('edit-d', dims.d);
+  setVal('edit-h', dims.h);
+  setVal('edit-x', planPos.x);
+  setVal('edit-y', obj.position.y);
+  setVal('edit-z', planPos.z);
 }
 
-function refreshSelectedInspectDisplay(mesh) {
-  if (!mesh) return;
-  mesh.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(mesh);
-  const size = new THREE.Vector3();
-  box.getSize(size);
+function refreshSelectedInspectDisplay(obj, skipInputs = false) {
+  if (!obj) return;
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
+  const dims = getCurrentLocalDims(obj);
+  const planPos = worldToPlanXZ(obj.position.x, obj.position.z);
+  const rotDeg = ((Math.round(obj.userData.rotDeg || 0) % 360) + 360) % 360;
 
   clearInspectHighlight();
   inspectBoxHelper = new THREE.Box3Helper(box, 0x2563eb);
   scene.add(inspectBoxHelper);
 
-  const layerName = mesh.userData && mesh.userData.layer ? mesh.userData.layer : '구조';
+  const clr = computeAndDrawClearances(obj, box);
+  const fmtClr = (v) => (v === null ? '-' : `${v.toFixed(2)}m`);
+  const clrLine = clr
+    ? `\n간격 좌 ${fmtClr(clr.left)} · 우 ${fmtClr(clr.right)} · 뒤 ${fmtClr(clr.back)} · 앞 ${fmtClr(clr.front)}`
+    : '';
+
+  const layerName = obj.userData && obj.userData.layer ? obj.userData.layer : '구조';
+  const title = obj.userData && obj.userData.furnName
+    ? `[${layerName}] ${obj.userData.furnName}`
+    : `[${layerName}] 개별 부재`;
   updateInspectHud(
-    `[${layerName}] 가로(X): ${size.x.toFixed(2)}m · 세로(Z): ${size.z.toFixed(2)}m · 높이(Y): ${size.y.toFixed(2)}m`
+    `${title}\nW: ${dims.w.toFixed(2)} · D: ${dims.d.toFixed(2)} · H: ${dims.h.toFixed(2)}m · 회전: ${rotDeg}°\n도면 X: ${planPos.x.toFixed(2)}m · Z: ${planPos.z.toFixed(2)}m · Y: ${obj.position.y.toFixed(2)}m${clrLine}`
   );
-  populateTransformInputs(mesh);
+  if (!skipInputs) {
+    populateTransformInputs(obj);
+  }
 }
 
-function applySelectedTransform() {
+function applySelectedTransform(skipInputs = false) {
   if (!selectedInspectMesh) return;
   ensureInitialSnapshot(selectedInspectMesh);
 
-  const newW = Math.max(parseFloat(document.getElementById('edit-w').value) || 0.01, 0.01);
-  const newD = Math.max(parseFloat(document.getElementById('edit-d').value) || 0.01, 0.01);
-  const newH = Math.max(parseFloat(document.getElementById('edit-h').value) || 0.01, 0.01);
-
-  const newX = parseFloat(document.getElementById('edit-x').value);
+  const wVal = parseFloat(document.getElementById('edit-w').value);
+  const dVal = parseFloat(document.getElementById('edit-d').value);
+  const hVal = parseFloat(document.getElementById('edit-h').value);
+  const planX = parseFloat(document.getElementById('edit-x').value);
   const newY = parseFloat(document.getElementById('edit-y').value);
-  const newZ = parseFloat(document.getElementById('edit-z').value);
+  const planZ = parseFloat(document.getElementById('edit-z').value);
 
   const init = selectedInspectMesh.userData.initialState;
-  selectedInspectMesh.scale.set(
-    init.scale.x * (newW / init.w),
-    init.scale.y * (newH / init.h),
-    init.scale.z * (newD / init.d)
-  );
-
-  if (!Number.isNaN(newX) && !Number.isNaN(newY) && !Number.isNaN(newZ)) {
-    selectedInspectMesh.position.set(newX, newY, newZ);
+  if (!Number.isNaN(wVal) && wVal >= 0.01 && !Number.isNaN(dVal) && dVal >= 0.01 && !Number.isNaN(hVal) && hVal >= 0.01) {
+    selectedInspectMesh.scale.set(
+      init.scale.x * (wVal / init.w),
+      init.scale.y * (hVal / init.h),
+      init.scale.z * (dVal / init.d)
+    );
   }
 
+  if (!Number.isNaN(planX) && !Number.isNaN(newY) && !Number.isNaN(planZ)) {
+    const worldPos = planToWorldXZ(planX, planZ);
+    selectedInspectMesh.position.set(worldPos.x, newY, worldPos.z);
+  }
+
+  refreshSelectedInspectDisplay(selectedInspectMesh, skipInputs);
+}
+
+function rotateSelectedFurn(deltaDeg = 90) {
+  if (!selectedInspectMesh) return;
+  ensureInitialSnapshot(selectedInspectMesh);
+  const nextDeg = (((selectedInspectMesh.userData.rotDeg || 0) + deltaDeg) % 360 + 360) % 360;
+  selectedInspectMesh.userData.rotDeg = nextDeg;
+  selectedInspectMesh.rotation.y = (nextDeg * Math.PI) / 180;
   refreshSelectedInspectDisplay(selectedInspectMesh);
 }
 
@@ -662,25 +932,128 @@ function resetSelectedTransform() {
   const init = selectedInspectMesh.userData.initialState;
   selectedInspectMesh.scale.copy(init.scale);
   selectedInspectMesh.position.copy(init.position);
+  selectedInspectMesh.userData.rotDeg = init.rotDeg || 0;
+  selectedInspectMesh.rotation.y = ((init.rotDeg || 0) * Math.PI) / 180;
   refreshSelectedInspectDisplay(selectedInspectMesh);
 }
 
+function nudgeSelectedFurn(dx, dz) {
+  if (!selectedInspectMesh) return;
+  selectedInspectMesh.position.x += dx;
+  selectedInspectMesh.position.z += dz;
+  refreshSelectedInspectDisplay(selectedInspectMesh);
+}
+
+window.addEventListener('keydown', (ev) => {
+  const tag = ev.target && ev.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (!selectedInspectMesh || measureMode) return;
+
+  if (ev.key === 'r' || ev.key === 'R') {
+    rotateSelectedFurn(90);
+    return;
+  }
+
+  const step = ev.shiftKey ? 0.01 : (getDragSnapSize() || 0.05);
+  if (ev.key === 'ArrowLeft') {
+    ev.preventDefault();
+    nudgeSelectedFurn(-step, 0);
+  } else if (ev.key === 'ArrowRight') {
+    ev.preventDefault();
+    nudgeSelectedFurn(step, 0);
+  } else if (ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    nudgeSelectedFurn(0, -step);
+  } else if (ev.key === 'ArrowDown') {
+    ev.preventDefault();
+    nudgeSelectedFurn(0, step);
+  }
+});
+
+// 캡처 단계에서 선택된 가구 드래그 시작을 먼저 잡아 OrbitControls 회전과 충돌 방지
 renderer.domElement.addEventListener('pointerdown', (ev) => {
   if (ev.button !== 0) return;
   downPos = { x: ev.clientX, y: ev.clientY };
+  didDragMove = false;
+
+  if (!measureMode && isDragMoveEnabled() && selectedInspectMesh && isObjectVisibleInScene(selectedInspectMesh)) {
+    setToolPointerFromEvent(ev);
+    toolRaycaster.setFromCamera(toolPointer, camera);
+    const hits = toolRaycaster.intersectObjects(getVisibleTargetMeshes(isFurnOnlyMode()), false);
+    if (hits.length > 0) {
+      const hitTarget = findFurnGroupAncestor(hits[0].object) || hits[0].object;
+      if (hitTarget === selectedInspectMesh) {
+        dragPlane.setFromNormalAndCoplanarPoint(
+          new THREE.Vector3(0, 1, 0),
+          new THREE.Vector3(0, selectedInspectMesh.position.y, 0)
+        );
+        if (toolRaycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+          isDraggingFurn = true;
+          dragOffset.copy(selectedInspectMesh.position).sub(dragIntersect);
+          controls.enabled = false;
+          renderer.domElement.style.cursor = 'grabbing';
+          ev.stopPropagation();
+        }
+      }
+    }
+  }
+}, true);
+
+window.addEventListener('pointermove', (ev) => {
+  if (isDraggingFurn && selectedInspectMesh) {
+    setToolPointerFromEvent(ev);
+    toolRaycaster.setFromCamera(toolPointer, camera);
+    if (toolRaycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+      const rawX = dragIntersect.x + dragOffset.x;
+      const rawZ = dragIntersect.z + dragOffset.z;
+      const snap = ev.shiftKey ? 0 : getDragSnapSize();
+
+      if (snap > 0) {
+        const planPos = worldToPlanXZ(rawX, rawZ);
+        const snappedX = Math.round(planPos.x / snap) * snap;
+        const snappedZ = Math.round(planPos.z / snap) * snap;
+        const worldPos = planToWorldXZ(snappedX, snappedZ);
+        selectedInspectMesh.position.x = worldPos.x;
+        selectedInspectMesh.position.z = worldPos.z;
+      } else {
+        selectedInspectMesh.position.x = rawX;
+        selectedInspectMesh.position.z = rawZ;
+      }
+
+      didDragMove = true;
+      refreshSelectedInspectDisplay(selectedInspectMesh);
+    }
+    return;
+  }
+
+  // 호버 시 선택된 가구 위에서는 이동 커서 표시
+  if (!measureMode && isDragMoveEnabled() && selectedInspectMesh && ev.target === renderer.domElement) {
+    setToolPointerFromEvent(ev);
+    toolRaycaster.setFromCamera(toolPointer, camera);
+    const hits = toolRaycaster.intersectObjects(getVisibleTargetMeshes(isFurnOnlyMode()), false);
+    const overSelected = hits.length > 0 && (findFurnGroupAncestor(hits[0].object) || hits[0].object) === selectedInspectMesh;
+    renderer.domElement.style.cursor = overSelected ? 'move' : 'grab';
+  }
 });
 
-renderer.domElement.addEventListener('pointerup', (ev) => {
-  if (ev.button !== 0) return;
+window.addEventListener('pointerup', (ev) => {
+  if (isDraggingFurn) {
+    isDraggingFurn = false;
+    controls.enabled = true;
+    renderer.domElement.style.cursor = measureMode ? 'crosshair' : 'move';
+    if (didDragMove) {
+      didDragMove = false;
+      return;
+    }
+  }
+
+  if (ev.button !== 0 || ev.target !== renderer.domElement) return;
   const moved = Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y);
   if (moved > 4) return; // 화면 드래그 이동·회전 중에는 클릭 처리 생략
 
-  const rect = renderer.domElement.getBoundingClientRect();
-  toolPointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-  toolPointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-
+  setToolPointerFromEvent(ev);
   toolRaycaster.setFromCamera(toolPointer, camera);
-  const hits = toolRaycaster.intersectObjects(getVisibleTargetMeshes(), false);
+  const hits = toolRaycaster.intersectObjects(getVisibleTargetMeshes(!measureMode && isFurnOnlyMode()), false);
 
   // 1) 거리측정 모드
   if (measureMode) {
@@ -709,15 +1082,340 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
     return;
   }
 
-  // 2 & 3) 부재 클릭 치수 조회 + 크기/위치 수정 대상 선택
+  // 2 & 3) 가구 그룹(또는 개별 부재) 클릭 조회 + 크기/위치/회전 수정 대상 선택
   if (!hits.length) {
     selectedInspectMesh = null;
     clearInspectHighlight();
     populateTransformInputs(null);
-    updateInspectHud('부재를 클릭하면 가로·세로·높이가 표시됩니다');
+    renderer.domElement.style.cursor = 'grab';
+    updateInspectHud(isFurnOnlyMode() ? '가구를 클릭해 선택하고, 선택된 가구를 드래그해 이동하세요' : '부재를 클릭하면 가로·세로·높이가 표시됩니다');
     return;
   }
 
-  selectedInspectMesh = hits[0].object;
+  const hitObj = hits[0].object;
+  selectedInspectMesh = findFurnGroupAncestor(hitObj) || hitObj;
   refreshSelectedInspectDisplay(selectedInspectMesh);
+});
+
+// ----------------------------------------------------------------------------
+// [1-10] 3단계: 임시 박스 가구 추가/삭제 · A/B/C 배치안 저장/불러오기 · JSON 복사
+// ----------------------------------------------------------------------------
+function setLayoutStatus(msg) {
+  const el = document.getElementById('layout-status');
+  if (el) el.textContent = msg;
+}
+
+function getFloorBaseY(layer) {
+  const base = typeof HOUSE_CONFIG !== 'undefined' ? HOUSE_CONFIG.H_BASE : 0.4;
+  const f1 = typeof HOUSE_CONFIG !== 'undefined' ? HOUSE_CONFIG.H_F1 : 2.7;
+  return layer === 'f2' ? (base + f1 + 0.30) : base;
+}
+
+function addCustomFurnBox(opts = {}) {
+  const layer = opts.layer === 'f2' ? 'f2' : 'f1';
+  const w = Math.max(Number(opts.w) || 0.80, 0.05);
+  const d = Math.max(Number(opts.d) || 0.40, 0.05);
+  const h = Math.max(Number(opts.h) || 0.80, 0.05);
+  const colorRgb = Array.isArray(opts.colorRgb) ? opts.colorRgb : [132, 169, 204];
+
+  customFurnCounter += 1;
+  const name = (opts.name && String(opts.name).trim()) || `임시가구 ${customFurnCounter}`;
+  const houseW = typeof HOUSE_CONFIG !== 'undefined' ? HOUSE_CONFIG.W : 8.7;
+  const houseD = typeof HOUSE_CONFIG !== 'undefined' ? HOUSE_CONFIG.D : 6.5;
+
+  let planX = opts.planX;
+  let planZ = opts.planZ;
+  if (planX === undefined || planZ === undefined || Number.isNaN(planX) || Number.isNaN(planZ)) {
+    const tgtPlan = worldToPlanXZ(controls.target.x, controls.target.z);
+    const maxX = layer === 'f2' ? (typeof HOUSE_CONFIG !== 'undefined' ? HOUSE_CONFIG.W_LEFT : 5.4) - 0.6 : houseW - 0.6;
+    planX = Math.round(Math.min(maxX, Math.max(0.6, tgtPlan.x)) / 0.05) * 0.05;
+    planZ = Math.round(Math.min(houseD - 0.6, Math.max(0.6, tgtPlan.z)) / 0.05) * 0.05;
+  }
+
+  const worldPos = planToWorldXZ(planX, planZ);
+  const baseY = (opts.y !== undefined && !Number.isNaN(Number(opts.y))) ? Number(opts.y) : getFloorBaseY(layer);
+
+  const grp = addFurnGroup(name, layer, null, () => {
+    addBox(w, h, d, worldPos.x, baseY + h / 2, worldPos.z, colorRgb, layer);
+  });
+  grp.userData.isCustomFurn = true;
+  grp.userData.customMeta = { name, layer, w, d, h, colorRgb };
+  customFurnGroups.push(grp);
+
+  const rotDeg = ((Math.round(Number(opts.rotDeg) || 0) % 360) + 360) % 360;
+  grp.userData.rotDeg = rotDeg;
+  grp.rotation.y = (rotDeg * Math.PI) / 180;
+  if (grp.userData.initialState) {
+    grp.userData.initialState.rotDeg = 0;
+  }
+  return grp;
+}
+
+function createCustomFurnFromUI() {
+  const nameEl = document.getElementById('custom-name');
+  const layerEl = document.getElementById('custom-layer');
+  const wEl = document.getElementById('custom-w');
+  const dEl = document.getElementById('custom-d');
+  const hEl = document.getElementById('custom-h');
+
+  const layer = layerEl ? layerEl.value : 'f1';
+  const grp = addCustomFurnBox({
+    name: nameEl ? nameEl.value : '',
+    layer,
+    w: wEl ? parseFloat(wEl.value) : 0.80,
+    d: dEl ? parseFloat(dEl.value) : 0.40,
+    h: hEl ? parseFloat(hEl.value) : 0.80
+  });
+
+  if (layer === 'f2' && !document.getElementById('chk-f2').checked) {
+    document.getElementById('chk-f2').checked = true;
+    updateVisibility();
+  }
+
+  selectedInspectMesh = grp;
+  refreshSelectedInspectDisplay(grp);
+  if (nameEl) nameEl.value = '';
+  setLayoutStatus(`"${grp.userData.furnName}" (${layer}) 추가됨`);
+}
+
+function disposeGroupObject(grp) {
+  grp.traverse(child => {
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach(m => m.dispose());
+    }
+  });
+  if (grp.parent) grp.parent.remove(grp);
+}
+
+function removeCustomFurnGroup(grp) {
+  disposeGroupObject(grp);
+  const fIdx = furnGroups.indexOf(grp);
+  if (fIdx >= 0) furnGroups.splice(fIdx, 1);
+  const cIdx = customFurnGroups.indexOf(grp);
+  if (cIdx >= 0) customFurnGroups.splice(cIdx, 1);
+}
+
+function deleteSelectedCustomFurn() {
+  if (!selectedInspectMesh || !selectedInspectMesh.userData.isCustomFurn) return;
+  const delName = selectedInspectMesh.userData.furnName || '임시가구';
+  removeCustomFurnGroup(selectedInspectMesh);
+  selectedInspectMesh = null;
+  clearInspectHighlight();
+  populateTransformInputs(null);
+  updateInspectHud('가구를 클릭해 선택하고, 선택된 가구를 드래그해 이동하세요');
+  setLayoutStatus(`"${delName}" 삭제됨`);
+}
+
+function readLayoutStore() {
+  try {
+    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function writeLayoutStore(store) {
+  try {
+    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(store));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function isFurnModified(grp) {
+  const init = grp.userData && grp.userData.initialState;
+  if (!init) return false;
+  const eps = 0.004;
+  const rotNow = ((Math.round(grp.userData.rotDeg || 0) % 360) + 360) % 360;
+  const rotInit = ((Math.round(init.rotDeg || 0) % 360) + 360) % 360;
+  return (
+    Math.abs(grp.position.x - init.position.x) > eps ||
+    Math.abs(grp.position.y - init.position.y) > eps ||
+    Math.abs(grp.position.z - init.position.z) > eps ||
+    Math.abs(grp.scale.x - init.scale.x) > eps ||
+    Math.abs(grp.scale.y - init.scale.y) > eps ||
+    Math.abs(grp.scale.z - init.scale.z) > eps ||
+    rotNow !== rotInit
+  );
+}
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function collectLayoutSnapshot() {
+  const modified = [];
+  const custom = [];
+
+  furnGroups.forEach(grp => {
+    const dims = getCurrentLocalDims(grp);
+    const planPos = worldToPlanXZ(grp.position.x, grp.position.z);
+    const rotDeg = ((Math.round(grp.userData.rotDeg || 0) % 360) + 360) % 360;
+    const entry = {
+      name: grp.userData.furnName,
+      layer: grp.userData.layer,
+      planX: round2(planPos.x),
+      y: round2(grp.position.y),
+      planZ: round2(planPos.z),
+      w: round2(dims.w),
+      d: round2(dims.d),
+      h: round2(dims.h),
+      rotDeg
+    };
+
+    if (grp.userData.isCustomFurn) {
+      entry.colorRgb = (grp.userData.customMeta && grp.userData.customMeta.colorRgb) || [132, 169, 204];
+      custom.push(entry);
+    } else if (isFurnModified(grp)) {
+      modified.push(entry);
+    }
+  });
+
+  return { modified, custom, savedAt: new Date().toISOString() };
+}
+
+function syncLayoutSlotButtons() {
+  const store = readLayoutStore();
+  ['A', 'B', 'C'].forEach(slot => {
+    const btn = document.getElementById('btn-slot-' + slot);
+    if (!btn) return;
+    const hasData = Boolean(store[slot]);
+    btn.classList.toggle('active', activeLayoutSlot === slot);
+    btn.textContent = hasData ? `${slot}안 ●` : `${slot}안`;
+  });
+}
+
+function selectLayoutSlot(slot) {
+  activeLayoutSlot = slot;
+  syncLayoutSlotButtons();
+  const store = readLayoutStore();
+  const data = store[slot];
+  if (data) {
+    setLayoutStatus(`${slot}안 선택됨 (변경 ${(data.modified || []).length} · 추가 ${(data.custom || []).length})`);
+  } else {
+    setLayoutStatus(`${slot}안 비어 있음`);
+  }
+}
+
+function saveLayoutSlot(slot = activeLayoutSlot) {
+  const store = readLayoutStore();
+  const snap = collectLayoutSnapshot();
+  store[slot] = snap;
+  if (writeLayoutStore(store)) {
+    activeLayoutSlot = slot;
+    syncLayoutSlotButtons();
+    setLayoutStatus(`${slot}안 저장됨 (변경 ${snap.modified.length} · 추가 ${snap.custom.length})`);
+  } else {
+    setLayoutStatus('브라우저 저장소(localStorage) 저장 실패');
+  }
+}
+
+function resetAllFurnitureLayouts(silent = false) {
+  while (customFurnGroups.length > 0) {
+    removeCustomFurnGroup(customFurnGroups[customFurnGroups.length - 1]);
+  }
+  customFurnCounter = 0;
+
+  furnGroups.forEach(grp => {
+    const init = grp.userData && grp.userData.initialState;
+    if (!init) return;
+    grp.scale.copy(init.scale);
+    grp.position.copy(init.position);
+    grp.userData.rotDeg = init.rotDeg || 0;
+    grp.rotation.y = ((init.rotDeg || 0) * Math.PI) / 180;
+  });
+
+  if (selectedInspectMesh) {
+    if (selectedInspectMesh.userData && selectedInspectMesh.userData.isCustomFurn) {
+      selectedInspectMesh = null;
+      clearInspectHighlight();
+      populateTransformInputs(null);
+      updateInspectHud('가구를 클릭해 선택하고, 선택된 가구를 드래그해 이동하세요');
+    } else {
+      refreshSelectedInspectDisplay(selectedInspectMesh);
+    }
+  }
+  if (!silent) {
+    setLayoutStatus('모든 가구를 초기 배치로 복원했습니다');
+  }
+}
+
+function loadLayoutSlot(slot = activeLayoutSlot) {
+  const store = readLayoutStore();
+  const data = store[slot];
+  if (!data) {
+    setLayoutStatus(`${slot}안에 저장된 배치가 없습니다`);
+    return;
+  }
+
+  resetAllFurnitureLayouts(true);
+
+  const byName = new Map();
+  furnGroups.forEach(g => {
+    if (!g.userData.isCustomFurn) byName.set(g.userData.furnName, g);
+  });
+
+  (data.modified || []).forEach(item => {
+    const grp = byName.get(item.name);
+    if (!grp || !grp.userData.initialState) return;
+    const init = grp.userData.initialState;
+    const worldPos = planToWorldXZ(item.planX, item.planZ);
+    grp.position.set(worldPos.x, item.y, worldPos.z);
+    grp.scale.set(
+      init.scale.x * (Math.max(item.w, 0.01) / init.w),
+      init.scale.y * (Math.max(item.h, 0.01) / init.h),
+      init.scale.z * (Math.max(item.d, 0.01) / init.d)
+    );
+    const rotDeg = ((Math.round(Number(item.rotDeg) || 0) % 360) + 360) % 360;
+    grp.userData.rotDeg = rotDeg;
+    grp.rotation.y = (rotDeg * Math.PI) / 180;
+  });
+
+  (data.custom || []).forEach(item => {
+    addCustomFurnBox(item);
+  });
+
+  selectedInspectMesh = null;
+  clearInspectHighlight();
+  populateTransformInputs(null);
+  updateInspectHud('가구를 클릭해 선택하고, 선택된 가구를 드래그해 이동하세요');
+  syncLayoutSlotButtons();
+  setLayoutStatus(`${slot}안 불러옴 (변경 ${(data.modified || []).length} · 추가 ${(data.custom || []).length})`);
+}
+
+function copyLayoutJson() {
+  const snap = collectLayoutSnapshot();
+  const payload = { version: 1, slot: activeLayoutSlot, ...snap };
+  const text = JSON.stringify(payload, null, 2);
+
+  const fallbackCopy = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    setLayoutStatus(ok
+      ? `JSON 복사 완료 (변경 ${snap.modified.length} · 추가 ${snap.custom.length})`
+      : '클립보드 복사 실패 (브라우저 권한 확인)');
+  };
+
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    navigator.clipboard.writeText(text).then(() => {
+      setLayoutStatus(`JSON 복사 완료 (변경 ${snap.modified.length} · 추가 ${snap.custom.length})`);
+    }).catch(fallbackCopy);
+  } else {
+    fallbackCopy();
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  if (typeof syncLayoutSlotButtons === 'function') syncLayoutSlotButtons();
 });
