@@ -44,13 +44,14 @@
     #ui-panel p.sub { font-size: 11px; color: #64748b; margin-bottom: 10px; }
     .sec-title { font-weight: bold; color: #334155; margin: 10px 0 6px; font-size: 11px; }
 
-    /* 시점 프리셋 버튼 그리드 */
+    /* 시점 프리셋 및 토글 버튼 그리드 */
     .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-    .btn-grid button {
+    .btn-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+    .btn-grid button, .btn-grid-3 button {
       padding: 6px 4px; border: 1px solid #cbd5e1; background: #f8fafc;
       border-radius: 5px; cursor: pointer; font-size: 11px; color: #1e293b;
     }
-    .btn-grid button.active { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: bold; }
+    .btn-grid button.active, .btn-grid-3 button.active { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: bold; }
     .btn-grid button.full-span { grid-column: 1 / -1; }
 
     /* 레이어 체크박스 및 디자인 비교 라디오 */
@@ -107,6 +108,17 @@
     .slot-grid button.active {
       background: #0f766e; color: #fff; border-color: #0f766e; font-weight: bold;
     }
+    #layout-summary {
+      margin-top: 6px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .slot-sum-item {
+      padding: 6px 7px; background: #f8fafc; border: 1px solid #cbd5e1;
+      border-left: 3px solid #cbd5e1; border-radius: 5px;
+      font-size: 10.5px; color: #334155; line-height: 1.4; word-break: keep-all;
+    }
+    .slot-sum-item.active {
+      background: #f0fdfa; border-color: #99f6e4; border-left-color: #0f766e; color: #0f172a;
+    }
     .custom-row {
       display: grid; grid-template-columns: 1fr 56px; gap: 4px; margin-top: 4px;
     }
@@ -149,41 +161,31 @@
     </div>
     <p class="sub">WebGL 고정 렌더링 </p>
 
-    <!-- [HTML-2B-1] 시점 프리셋 -->
+    <!-- [HTML-2B-1] 시점 프리셋 (2x2 상호 선택) + 표시 토글 3종 -->
     <div class="sec-title">시점 프리셋</div>
     <div class="btn-grid">
-      <button id="btn-overview" class="active" onclick="setView('overview')">전체 배치 조감도</button>
-      <button id="btn-front" onclick="setView('front')">정면 뷰</button>
-      <button id="btn-floor1" onclick="setView('floor1')">1층 평면</button>
-      <button id="btn-floor2" onclick="setView('floor2')">2층 평면</button>
-      <button id="btn-bed1_closet" onclick="setView('bed1_closet')">안방 화장대</button>
-      <button id="btn-xray" onclick="toggleXray()">외벽 투시</button>
-      <button id="btn-shed" class="full-span" onclick="showShedFloorPlan()">창고 평면도 (3×6m)</button>
+      <button id="btn-overview" class="view-btn active" onclick="setView('overview')">전체 조감도</button>
+      <button id="btn-front" class="view-btn" onclick="setView('front')">정면 뷰</button>
+      <button id="btn-floor1" class="view-btn" onclick="setView('floor1')">1층 평면</button>
+      <button id="btn-floor2" class="view-btn" onclick="setView('floor2')">2층 평면</button>
     </div>
 
-    <!-- [HTML-2B-2] 구조 레이어 표시 제어 -->
-    <div class="sec-title">구조 레이어 제어</div>
-    <div class="btn-grid" style="margin-bottom: 6px;">
-      <button id="btn-site-toggle" class="full-span active" type="button" onclick="if(typeof toggleSiteBuildings==='function') toggleSiteBuildings()">기존건물·창고 표시/숨김</button>
-    </div>
-    <label class="chk-row"><span>지붕 표시</span><input type="checkbox" id="chk-roof" onchange="updateVisibility()" /></label>
-    <label class="chk-row"><span>2층 표시</span><input type="checkbox" id="chk-f2" onchange="updateVisibility()" /></label>
-    <label class="chk-row"><span>외벽 반투명 (내부 투시)</span><input type="checkbox" id="chk-xray" onchange="updateVisibility()" /></label>
-    <label class="chk-row"><span>주1동·창고 표시</span><input type="checkbox" id="chk-site" checked onchange="if(typeof syncSiteToggleButton==='function') syncSiteToggleButton(); updateVisibility()" /></label>
-    <label class="chk-row"><span>실명·건물 라벨 표시</span><input type="checkbox" id="chk-labels" checked onchange="updateVisibility()" /></label>
-
-    <!-- [HTML-2B-3] 안방 화장대·주방 바닥 옵션 비교 라디오 -->
-    <div class="radio-row">
-      <label>
-        <input type="radio" name="bed1-vanity" value="1" onclick="if(typeof setBed1Vanity==='function') setBed1Vanity(1)" />
-        안방화장대1
-      </label>
-      <label>
-        <input type="radio" name="bed1-vanity" value="2" checked onclick="if(typeof setBed1Vanity==='function') setBed1Vanity(2)" />
-        안방화장대2
-      </label>
+    <div class="btn-grid-3">
+      <button id="btn-xray" type="button" onclick="toggleXray()">외벽 투시</button>
+      <button id="btn-site-toggle" type="button" onclick="if(typeof toggleSiteBuildings==='function') toggleSiteBuildings()">창고 숨기기</button>
+      <button id="btn-labels-toggle" type="button" class="active" onclick="if(typeof toggleLabels==='function') toggleLabels()">라벨 표시</button>
     </div>
 
+    <!-- [HTML-2B-2] 내부 레이어 상태 동기화용 숨김 체크박스 -->
+    <div style="display:none;">
+      <input type="checkbox" id="chk-roof" onchange="updateVisibility()" />
+      <input type="checkbox" id="chk-f2" onchange="updateVisibility()" />
+      <input type="checkbox" id="chk-xray" onchange="updateVisibility()" />
+      <input type="checkbox" id="chk-site" checked onchange="if(typeof syncSiteToggleButton==='function') syncSiteToggleButton(); updateVisibility()" />
+      <input type="checkbox" id="chk-labels" checked onchange="if(typeof syncLabelsToggleButton==='function') syncLabelsToggleButton(); updateVisibility()" />
+    </div>
+
+    <!-- [HTML-2B-3] 주방 바닥 옵션 비교 라디오 (안방 화장대는 2안 고정) -->
     <div class="radio-row">
       <label>
         <input type="radio" name="kitchen-floor" value="1" checked onclick="if(typeof setKitchenFloor==='function') setKitchenFloor(1)" />
@@ -249,9 +251,12 @@
         </div>
 
         <div class="edit-actions">
+          <button id="btn-duplicate-selected" type="button" class="secondary" onclick="if(typeof duplicateSelectedFurn==='function') duplicateSelectedFurn()">선택 복제</button>
+          <button id="btn-delete-custom" type="button" class="danger" style="display:none;" onclick="if(typeof deleteSelectedCustomFurn==='function') deleteSelectedCustomFurn()">선택 삭제</button>
+        </div>
+        <div class="edit-actions">
           <button id="btn-apply-transform" type="button" onclick="if(typeof applySelectedTransform==='function') applySelectedTransform()">적용</button>
           <button id="btn-reset-transform" type="button" class="secondary" onclick="if(typeof resetSelectedTransform==='function') resetSelectedTransform()">원래대로</button>
-          <button id="btn-delete-custom" type="button" class="danger" style="display:none;" onclick="if(typeof deleteSelectedCustomFurn==='function') deleteSelectedCustomFurn()">삭제</button>
         </div>
       </div>
     </div>
@@ -275,21 +280,17 @@
         <button id="btn-add-custom" type="button" onclick="if(typeof createCustomFurnFromUI==='function') createCustomFurnFromUI()">임시가구 추가</button>
       </div>
 
-      <div class="sec-title" style="margin:10px 0 2px;">배치안 저장·비교 (A/B/C)</div>
+      <div class="sec-title" style="margin:10px 0 2px;">배치안 원클릭 비교 (A/B/C)</div>
       <div class="slot-grid">
         <button id="btn-slot-A" type="button" class="active" onclick="if(typeof selectLayoutSlot==='function') selectLayoutSlot('A')">A안</button>
         <button id="btn-slot-B" type="button" onclick="if(typeof selectLayoutSlot==='function') selectLayoutSlot('B')">B안</button>
         <button id="btn-slot-C" type="button" onclick="if(typeof selectLayoutSlot==='function') selectLayoutSlot('C')">C안</button>
       </div>
       <div class="edit-actions">
-        <button id="btn-save-slot" type="button" onclick="if(typeof saveLayoutSlot==='function') saveLayoutSlot()">저장</button>
-        <button id="btn-load-slot" type="button" class="secondary" onclick="if(typeof loadLayoutSlot==='function') loadLayoutSlot()">불러오기</button>
+        <button id="btn-copy-json" type="button" onclick="if(typeof copyLayoutJson==='function') copyLayoutJson()">선택 슬롯 JSON 복사</button>
       </div>
-      <div class="edit-actions">
-        <button id="btn-copy-json" type="button" class="secondary" onclick="if(typeof copyLayoutJson==='function') copyLayoutJson()">JSON 복사</button>
-        <button id="btn-reset-all" type="button" class="secondary" onclick="if(typeof resetAllFurnitureLayouts==='function') resetAllFurnitureLayouts()">전체 원위치</button>
-      </div>
-      <div id="layout-status" class="readout-box">배치안을 선택해 저장하거나 불러올 수 있습니다</div>
+      <div id="layout-status" class="readout-box">현재 슬롯에서 수정한 내용은 자동으로 보관됩니다 (새로고침 시 초기화)</div>
+      <div id="layout-summary"></div>
     </div>
   </div>
 
@@ -299,9 +300,9 @@
   <!-- ========================================================================
        [HTML-3] 모듈 스크립트 로드 및 페이지 초기화 제어
        ======================================================================== -->
-  <script src="engine.js?v=20261223_3"></script>
-  <script src="site_data.js?v=20261223_3"></script>
-  <script src="house_data.js?v=20261223_3"></script>
+  <script src="engine.js?v=20261223_18"></script>
+  <script src="site_data.js?v=20261223_18"></script>
+  <script src="house_data.js?v=20261223_18"></script>
   <script>
     // [HTML-3-1] 대지 및 본채 3D 모델 빌드
     if (typeof buildSite === 'function') buildSite();
@@ -317,13 +318,21 @@
       btn.title = isCollapsed ? '패널 펴기' : '패널 접기';
     };
 
-    // [HTML-3-3] 기존건물(주1동) 및 창고 건물 표시/숨김 원버튼 토글
+    // [HTML-3-3] 기존건물(주1동)·창고 숨기기 및 라벨 표시 버튼 동기화
     window.syncSiteToggleButton = function () {
       const chkSite = document.getElementById('chk-site');
       const btnSite = document.getElementById('btn-site-toggle');
       if (!chkSite || !btnSite) return;
-      btnSite.classList.toggle('active', chkSite.checked);
-      btnSite.textContent = chkSite.checked ? '기존건물·창고 숨기기' : '기존건물·창고 보이기';
+      const isHidden = !chkSite.checked;
+      btnSite.classList.toggle('active', isHidden);
+      btnSite.textContent = '창고 숨기기';
+    };
+
+    window.syncLabelsToggleButton = function () {
+      const chkLabels = document.getElementById('chk-labels');
+      const btnLabels = document.getElementById('btn-labels-toggle');
+      if (!chkLabels || !btnLabels) return;
+      btnLabels.classList.toggle('active', chkLabels.checked);
     };
 
     window.toggleSiteBuildings = function () {
@@ -381,6 +390,7 @@
 
       applySiteAndShedVisibility(siteOn, roofOn, isShedMode);
       window.syncSiteToggleButton();
+      if (typeof window.syncLabelsToggleButton === 'function') window.syncLabelsToggleButton();
     };
 
     // [HTML-3-5B] 가구 크기·위치 숫자 입력 실시간 반영 연결
@@ -395,6 +405,7 @@
     // [HTML-3-6] 초기 뷰 및 애니메이션 루프 시작
     window.updateVisibility();
     if (typeof syncLayoutSlotButtons === 'function') syncLayoutSlotButtons();
+    if (typeof renderLayoutSlotSummaries === 'function') renderLayoutSlotSummaries();
     setView('overview');
     animate();
   </script>
