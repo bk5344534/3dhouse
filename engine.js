@@ -1029,9 +1029,27 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
+let activeDragPointerId = null;
+
+function endFurnDrag() {
+  if (!isDraggingFurn && activeDragPointerId === null) return;
+  isDraggingFurn = false;
+  activeDragPointerId = null;
+  controls.enabled = true;
+  renderer.domElement.style.cursor = measureMode ? 'crosshair' : 'grab';
+}
+
 // 캡처 단계에서 선택된 가구 드래그 시작을 먼저 잡아 OrbitControls 회전과 충돌 방지
 renderer.domElement.addEventListener('pointerdown', (ev) => {
   if (ev.button !== 0) return;
+
+  // 두 번째 손가락 등 보조 포인터가 들어오면 기존 가구 드래그를 즉시 취소하고 줌/회전에 양보
+  if (isDraggingFurn && ev.pointerId !== activeDragPointerId) {
+    endFurnDrag();
+    didDragMove = false;
+    return;
+  }
+
   downPos = { x: ev.clientX, y: ev.clientY };
   didDragMove = false;
 
@@ -1048,6 +1066,7 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
         );
         if (toolRaycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
           isDraggingFurn = true;
+          activeDragPointerId = ev.pointerId;
           dragOffset.copy(selectedInspectMesh.position).sub(dragIntersect);
           controls.enabled = false;
           renderer.domElement.style.cursor = 'grabbing';
@@ -1060,6 +1079,14 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
 
 window.addEventListener('pointermove', (ev) => {
   if (isDraggingFurn && selectedInspectMesh) {
+    // 드래그를 시작한 그 손가락/마우스 포인터만 추적
+    if (ev.pointerId !== activeDragPointerId) return;
+
+    // 터치 미세 흔들림 방지 데드존 (5px 이상 움직였을 때만 실제 이동)
+    if (!didDragMove && Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y) <= 5) {
+      return;
+    }
+
     setToolPointerFromEvent(ev);
     toolRaycaster.setFromCamera(toolPointer, camera);
     if (toolRaycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
@@ -1086,8 +1113,8 @@ window.addEventListener('pointermove', (ev) => {
     return;
   }
 
-  // 호버 시 선택된 가구 위에서는 이동 커서 표시
-  if (!measureMode && isDragMoveEnabled() && selectedInspectMesh && ev.target === renderer.domElement) {
+  // 호버 시 선택된 가구 위에서는 이동 커서 표시 (마우스 전용)
+  if (ev.pointerType !== 'touch' && !measureMode && isDragMoveEnabled() && selectedInspectMesh && ev.target === renderer.domElement) {
     setToolPointerFromEvent(ev);
     toolRaycaster.setFromCamera(toolPointer, camera);
     const hits = toolRaycaster.intersectObjects(getVisibleTargetMeshes(isFurnOnlyMode()), false);
@@ -1096,11 +1123,22 @@ window.addEventListener('pointermove', (ev) => {
   }
 });
 
+// 태블릿/모바일에서 pointerup 대신 발생하는 pointercancel 및 창 포커스 이탈 시 드래그 상태 강제 해제
+window.addEventListener('pointercancel', (ev) => {
+  if (isDraggingFurn && (ev.pointerId === activeDragPointerId || activeDragPointerId === null)) {
+    endFurnDrag();
+    didDragMove = false;
+  }
+});
+
+window.addEventListener('blur', () => {
+  endFurnDrag();
+  didDragMove = false;
+});
+
 window.addEventListener('pointerup', (ev) => {
-  if (isDraggingFurn) {
-    isDraggingFurn = false;
-    controls.enabled = true;
-    renderer.domElement.style.cursor = measureMode ? 'crosshair' : 'move';
+  if (isDraggingFurn && ev.pointerId === activeDragPointerId) {
+    endFurnDrag();
     if (didDragMove) {
       didDragMove = false;
       return;
@@ -1108,8 +1146,9 @@ window.addEventListener('pointerup', (ev) => {
   }
 
   if (ev.button !== 0 || ev.target !== renderer.domElement) return;
+  const tapTol = ev.pointerType === 'touch' ? 10 : 4;
   const moved = Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y);
-  if (moved > 4) return; // 화면 드래그 이동·회전 중에는 클릭 처리 생략
+  if (moved > tapTol) return; // 화면 드래그 이동·회전 중에는 클릭 처리 생략
 
   setToolPointerFromEvent(ev);
   toolRaycaster.setFromCamera(toolPointer, camera);
