@@ -69,6 +69,7 @@
     .readout-box {
       margin-top: 6px; padding: 7px 8px; background: #f1f5f9; border: 1px solid #cbd5e1;
       border-radius: 6px; font-size: 11px; color: #0f172a; line-height: 1.45; word-break: keep-all;
+      white-space: pre-line;
     }
     #inspect-edit-controls {
       margin-top: 8px; padding-top: 8px; border-top: 1px dashed #cbd5e1;
@@ -81,6 +82,10 @@
       width: 100%; padding: 4px 5px; border: 1px solid #94a3b8; border-radius: 4px;
       font-size: 11px; color: #0f172a; background: #fff;
     }
+    .snap-select {
+      padding: 2px 5px; border: 1px solid #94a3b8; border-radius: 4px;
+      font-size: 11px; color: #0f172a; background: #fff; cursor: pointer;
+    }
     .edit-actions { display: flex; gap: 5px; margin-top: 6px; }
     .edit-actions button {
       flex: 1; padding: 5px 6px; border: 1px solid #2563eb; background: #2563eb;
@@ -88,6 +93,26 @@
     }
     .edit-actions button.secondary {
       background: #f8fafc; color: #334155; border-color: #cbd5e1; font-weight: normal;
+    }
+    .edit-actions button.danger {
+      background: #fee2e2; color: #b91c1c; border-color: #fca5a5; font-weight: bold;
+    }
+    .slot-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 4px;
+    }
+    .slot-grid button {
+      padding: 5px 4px; border: 1px solid #cbd5e1; background: #f8fafc;
+      border-radius: 5px; cursor: pointer; font-size: 11px; color: #1e293b;
+    }
+    .slot-grid button.active {
+      background: #0f766e; color: #fff; border-color: #0f766e; font-weight: bold;
+    }
+    .custom-row {
+      display: grid; grid-template-columns: 1fr 56px; gap: 4px; margin-top: 4px;
+    }
+    .custom-row input, .custom-row select {
+      width: 100%; padding: 4px 5px; border: 1px solid #94a3b8; border-radius: 4px;
+      font-size: 11px; color: #0f172a; background: #fff;
     }
 
     /* 하단 조작 안내 및 3D 공간 라벨 */
@@ -178,43 +203,105 @@
       <div id="measure-readout" class="readout-box">거리측정 꺼짐</div>
     </div>
 
-    <!-- [HTML-2B-5] 기능 2 & 3: 부재 클릭 치수 조회 + 크기(W/D/H) 및 위치(X/Y/Z) 수정 -->
+    <!-- [HTML-2B-5] 기능 2 & 3: 가구 그룹 선택 + 크기(W/D/H)·위치(X/Y/Z)·회전(90°) 수정 -->
     <div class="tool-box">
-      <div class="sec-title" style="margin-top:0;">부재 치수 조회 및 크기·위치 수정</div>
-      <div id="inspect-readout" class="readout-box">부재를 클릭하면 가로·세로·높이가 표시됩니다</div>
+      <div class="sec-title" style="margin-top:0;">가구 배치·크기·회전 수정</div>
+      <label class="chk-row" style="margin:2px 0 4px;">
+        <span>가구만 선택 (벽·바닥 잠금)</span>
+        <input type="checkbox" id="chk-furn-only" checked />
+      </label>
+      <label class="chk-row" style="margin:2px 0 4px;">
+        <span>선택 가구 드래그 이동</span>
+        <input type="checkbox" id="chk-drag-move" checked />
+      </label>
+      <div class="chk-row" style="margin:2px 0 4px; cursor:default;">
+        <span>이동 스냅 (Shift: 자유)</span>
+        <select id="sel-snap" class="snap-select">
+          <option value="0.05" selected>5 cm</option>
+          <option value="0.10">10 cm</option>
+          <option value="0">끄기</option>
+        </select>
+      </div>
+      <label class="chk-row" style="margin:2px 0 4px;">
+        <span>간격선 표시 (벽·가구)</span>
+        <input type="checkbox" id="chk-clearance" checked onchange="if(typeof refreshSelectedInspectDisplay==='function' && typeof selectedInspectMesh!=='undefined' && selectedInspectMesh) refreshSelectedInspectDisplay(selectedInspectMesh)" />
+      </label>
+      <div id="inspect-readout" class="readout-box">가구를 클릭해 선택하고, 선택된 가구를 드래그해 이동하세요</div>
 
       <div id="inspect-edit-controls" style="display:none;">
-        <div class="sec-title" style="margin:6px 0 2px;">크기 변경 (m)</div>
+        <div class="sec-title" style="margin:6px 0 2px;">크기 변경 (m, 바닥 기준 실시간)</div>
         <div class="edit-grid">
           <label class="edit-cell">가로 (W)<input id="edit-w" type="number" step="0.05" min="0.01" /></label>
           <label class="edit-cell">세로 (D)<input id="edit-d" type="number" step="0.05" min="0.01" /></label>
           <label class="edit-cell">높이 (H)<input id="edit-h" type="number" step="0.05" min="0.01" /></label>
         </div>
 
-        <div class="sec-title" style="margin:8px 0 2px;">위치 이동 (m)</div>
+        <div class="sec-title" style="margin:8px 0 2px;">도면 좌상단 기준 위치 (m)</div>
         <div class="edit-grid">
-          <label class="edit-cell">X 좌표<input id="edit-x" type="number" step="0.05" /></label>
-          <label class="edit-cell">Y 좌표<input id="edit-y" type="number" step="0.05" /></label>
-          <label class="edit-cell">Z 좌표<input id="edit-z" type="number" step="0.05" /></label>
+          <label class="edit-cell">X (중심)<input id="edit-x" type="number" step="0.05" /></label>
+          <label class="edit-cell">Y (바닥)<input id="edit-y" type="number" step="0.05" /></label>
+          <label class="edit-cell">Z (중심)<input id="edit-z" type="number" step="0.05" /></label>
+        </div>
+
+        <div class="edit-actions">
+          <button id="btn-rotate-ccw" type="button" class="secondary" onclick="if(typeof rotateSelectedFurn==='function') rotateSelectedFurn(-90)">↺ -90°</button>
+          <button id="btn-rotate-cw" type="button" onclick="if(typeof rotateSelectedFurn==='function') rotateSelectedFurn(90)">↻ +90° (R)</button>
         </div>
 
         <div class="edit-actions">
           <button id="btn-apply-transform" type="button" onclick="if(typeof applySelectedTransform==='function') applySelectedTransform()">적용</button>
           <button id="btn-reset-transform" type="button" class="secondary" onclick="if(typeof resetSelectedTransform==='function') resetSelectedTransform()">원래대로</button>
+          <button id="btn-delete-custom" type="button" class="danger" style="display:none;" onclick="if(typeof deleteSelectedCustomFurn==='function') deleteSelectedCustomFurn()">삭제</button>
         </div>
       </div>
+    </div>
+
+    <!-- [HTML-2B-6] 3단계: 임시 박스 가구 추가 & 배치안 A/B/C 저장·불러오기·JSON 복사 -->
+    <div class="tool-box">
+      <div class="sec-title" style="margin-top:0;">임시 가구 박스 추가</div>
+      <div class="custom-row">
+        <input id="custom-name" type="text" placeholder="이름 (예: 수납장)" />
+        <select id="custom-layer">
+          <option value="f1" selected>1층</option>
+          <option value="f2">2층</option>
+        </select>
+      </div>
+      <div class="edit-grid">
+        <label class="edit-cell">가로 (W)<input id="custom-w" type="number" step="0.05" min="0.05" value="0.80" /></label>
+        <label class="edit-cell">세로 (D)<input id="custom-d" type="number" step="0.05" min="0.05" value="0.40" /></label>
+        <label class="edit-cell">높이 (H)<input id="custom-h" type="number" step="0.05" min="0.05" value="0.80" /></label>
+      </div>
+      <div class="edit-actions">
+        <button id="btn-add-custom" type="button" onclick="if(typeof createCustomFurnFromUI==='function') createCustomFurnFromUI()">임시가구 추가</button>
+      </div>
+
+      <div class="sec-title" style="margin:10px 0 2px;">배치안 저장·비교 (A/B/C)</div>
+      <div class="slot-grid">
+        <button id="btn-slot-A" type="button" class="active" onclick="if(typeof selectLayoutSlot==='function') selectLayoutSlot('A')">A안</button>
+        <button id="btn-slot-B" type="button" onclick="if(typeof selectLayoutSlot==='function') selectLayoutSlot('B')">B안</button>
+        <button id="btn-slot-C" type="button" onclick="if(typeof selectLayoutSlot==='function') selectLayoutSlot('C')">C안</button>
+      </div>
+      <div class="edit-actions">
+        <button id="btn-save-slot" type="button" onclick="if(typeof saveLayoutSlot==='function') saveLayoutSlot()">저장</button>
+        <button id="btn-load-slot" type="button" class="secondary" onclick="if(typeof loadLayoutSlot==='function') loadLayoutSlot()">불러오기</button>
+      </div>
+      <div class="edit-actions">
+        <button id="btn-copy-json" type="button" class="secondary" onclick="if(typeof copyLayoutJson==='function') copyLayoutJson()">JSON 복사</button>
+        <button id="btn-reset-all" type="button" class="secondary" onclick="if(typeof resetAllFurnitureLayouts==='function') resetAllFurnitureLayouts()">전체 원위치</button>
+      </div>
+      <div id="layout-status" class="readout-box">배치안을 선택해 저장하거나 불러올 수 있습니다</div>
     </div>
   </div>
 
   <div id="label-container"></div>
-  <div id="guide-bar">좌클릭 드래그: 360도 회전 | 우클릭 드래그: 화면 이동 | 휠 스크롤: 확대/축소</div>
+  <div id="guide-bar">좌클릭 드래그: 360도 회전 | 선택 가구 드래그: 바닥 이동 (Shift: 스냅 해제) | R: 90° 회전 | 방향키: 미세 이동</div>
 
   <!-- ========================================================================
        [HTML-3] 모듈 스크립트 로드 및 페이지 초기화 제어
        ======================================================================== -->
-  <script src="engine.js"></script>
-  <script src="site_data.js"></script>
-  <script src="house_data.js"></script>
+  <script src="engine.js?v=20261223_3"></script>
+  <script src="site_data.js?v=20261223_3"></script>
+  <script src="house_data.js?v=20261223_3"></script>
   <script>
     // [HTML-3-1] 대지 및 본채 3D 모델 빌드
     if (typeof buildSite === 'function') buildSite();
@@ -296,8 +383,18 @@
       window.syncSiteToggleButton();
     };
 
+    // [HTML-3-5B] 가구 크기·위치 숫자 입력 실시간 반영 연결
+    ['edit-w', 'edit-d', 'edit-h', 'edit-x', 'edit-y', 'edit-z'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        if (typeof applySelectedTransform === 'function') applySelectedTransform(true);
+      });
+    });
+
     // [HTML-3-6] 초기 뷰 및 애니메이션 루프 시작
     window.updateVisibility();
+    if (typeof syncLayoutSlotButtons === 'function') syncLayoutSlotButtons();
     setView('overview');
     animate();
   </script>
