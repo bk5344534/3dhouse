@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>신축건물 3D 뷰어</title>
   <style>
     /* ========================================================================
@@ -19,12 +20,33 @@
 
     /* 우측 컨트롤 패널 및 접기/펴기(- / +) 버튼 */
     #ui-panel {
-      position: fixed; top: 14px; right: 14px; width: 245px; max-height: calc(100vh - 28px);
+      --panel-scale: 1;
+      position: fixed; top: 14px; right: 14px; width: 245px;
+      max-height: calc((100vh - 28px) / var(--panel-scale));
       overflow-y: auto;
       background: rgba(255, 255, 255, 0.95); border-radius: 10px;
       padding: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); font-size: 12px;
+      transform: scale(var(--panel-scale));
+      transform-origin: top right;
       z-index: 10;
     }
+    .panel-scale-bar {
+      display: flex; align-items: center; gap: 5px;
+      margin: 2px 0 8px; padding: 5px 6px;
+      background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 10.5px; color: #334155;
+    }
+    .panel-scale-bar input[type="range"] {
+      flex: 1; min-width: 60px; height: 14px; cursor: pointer; accent-color: #2563eb;
+    }
+    .panel-scale-bar button {
+      min-width: 22px; height: 20px; padding: 0 4px;
+      border: 1px solid #cbd5e1; background: #fff; color: #1e293b;
+      border-radius: 4px; cursor: pointer; font-size: 11px; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .panel-scale-bar button:hover { background: #e2e8f0; }
+    #btn-scale-reset { min-width: 38px; font-weight: bold; font-size: 10px; }
     .panel-header {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       margin-bottom: 4px;
@@ -159,7 +181,15 @@
       <h3>3D 배치·설계 뷰어</h3>
       <button id="btn-panel-toggle" type="button" title="패널 접기" onclick="toggleUiPanel()">-</button>
     </div>
-    <p class="sub">WebGL 고정 렌더링 </p>
+    <p class="sub" style="margin-bottom:6px;">WebGL 고정 렌더링 </p>
+
+    <div class="panel-scale-bar" title="우측 뷰어 패널 크기 조절 (기기별 자동 저장)">
+      <span>크기</span>
+      <button id="btn-scale-down" type="button" title="작게 (-10%)" onclick="changeUiPanelScale(-0.1)">−</button>
+      <input id="rng-panel-scale" type="range" min="60" max="160" step="5" value="100" oninput="setUiPanelScale(this.value / 100)" />
+      <button id="btn-scale-up" type="button" title="크게 (+10%)" onclick="changeUiPanelScale(0.1)">+</button>
+      <button id="btn-scale-reset" type="button" title="기본 크기로 초기화" onclick="resetUiPanelScale()">100%</button>
+    </div>
 
     <!-- [HTML-2B-1] 시점 프리셋 (2x2 상호 선택) + 표시 토글 3종 -->
     <div class="sec-title">시점 프리셋</div>
@@ -313,7 +343,7 @@
     if (typeof buildSite === 'function') buildSite();
     if (typeof buildHouse === 'function') buildHouse();
 
-    // [HTML-3-2] 우측 패널 접기/펴기(- / +) 토글
+    // [HTML-3-2] 우측 패널 접기/펴기(- / +) 토글 및 크기 조절 (기기별 localStorage 저장)
     window.toggleUiPanel = function () {
       const panel = document.getElementById('ui-panel');
       const btn = document.getElementById('btn-panel-toggle');
@@ -322,6 +352,47 @@
       btn.textContent = isCollapsed ? '+' : '-';
       btn.title = isCollapsed ? '패널 펴기' : '패널 접기';
     };
+
+    const PANEL_SCALE_KEY = '3dhouse_ui_panel_scale';
+    const PANEL_SCALE_MIN = 0.6;
+    const PANEL_SCALE_MAX = 1.6;
+    let currentUiPanelScale = 1.0;
+
+    function getDefaultUiPanelScale() {
+      return window.innerWidth <= 640 ? 0.8 : 1.0;
+    }
+
+    window.setUiPanelScale = function (scale, save = true) {
+      const panel = document.getElementById('ui-panel');
+      const rng = document.getElementById('rng-panel-scale');
+      const btnReset = document.getElementById('btn-scale-reset');
+      const num = Math.round(Math.min(PANEL_SCALE_MAX, Math.max(PANEL_SCALE_MIN, Number(scale) || 1)) * 100) / 100;
+      currentUiPanelScale = num;
+      if (panel) panel.style.setProperty('--panel-scale', String(num));
+      const pct = Math.round(num * 100);
+      if (rng && Number(rng.value) !== pct) rng.value = String(pct);
+      if (btnReset) btnReset.textContent = pct + '%';
+      if (save) {
+        try { localStorage.setItem(PANEL_SCALE_KEY, String(num)); } catch (e) {}
+      }
+    };
+
+    window.changeUiPanelScale = function (delta) {
+      window.setUiPanelScale(currentUiPanelScale + delta, true);
+    };
+
+    window.resetUiPanelScale = function () {
+      window.setUiPanelScale(getDefaultUiPanelScale(), true);
+    };
+
+    (function initUiPanelScale() {
+      let saved = null;
+      try {
+        const raw = localStorage.getItem(PANEL_SCALE_KEY);
+        if (raw !== null && !Number.isNaN(Number(raw))) saved = Number(raw);
+      } catch (e) {}
+      window.setUiPanelScale(saved !== null ? saved : getDefaultUiPanelScale(), false);
+    })();
 
     // [HTML-3-3] 기존건물(주1동)·창고 숨기기 및 라벨 표시 버튼 동기화
     window.syncSiteToggleButton = function () {
